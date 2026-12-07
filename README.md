@@ -7,7 +7,7 @@ Android-only direct Bluetooth audio routing experiment. This is not a universal 
 Requirements: Android Studio, JDK 17, Android SDK 35 and Gradle 8.7.
 
 ```sh
-gradle :app:assembleDebug :app:lintDebug
+gradle :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 ```
 
 Alternatively, open [GitHub Actions](https://github.com/aksharghatole/EarLink/actions) → Build EarLink APK → successful run → EarLink-debug artifact. Extract and install the APK.
@@ -16,7 +16,7 @@ Alternatively, open [GitHub Actions](https://github.com/aksharghatole/EarLink/ac
 
 1. Keep media volume low and pair two headsets through Android settings.
 2. Open EarLink, grant Nearby Devices permission, and refresh.
-3. If fewer than two media outputs are exposed, copy the report; the app cannot force a second output. The final tone trial only enables a positive listening confirmation when two or more distinct requested routes were reported throughout the check. Refreshing devices or leaving the foreground clears that result.
+3. If fewer than two media outputs are exposed, copy the report; the app cannot force a second output. The final tone trial only enables a positive listening confirmation when two or more distinct requested routes stay matched after a two-second settling window and through completion. Refreshing devices or leaving the foreground clears that result.
 4. Select both outputs and start the 15-second test. Have a listener at each headset. Audio may fall back to the phone speaker.
 5. Record whether both are audible and copy diagnostics. Routing IDs do not prove physical playback or synchronization.
 6. Repeat with three headsets only if two work.
