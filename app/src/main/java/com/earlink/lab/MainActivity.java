@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private LinearLayout root, deviceList;
     private TextView capabilities, report, status;
     private Button start, stop, refresh, confirm, deny;
-    private boolean running, eligible;
+    private boolean running, eligible, routesMatchedThroughout;
     private long begun;
     private String lastRoutes = "";
     private static final int RATE=48000, SECONDS=15;
@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
     private String feature(int n){return n==BluetoothStatusCodes.FEATURE_SUPPORTED?"supported":n==BluetoothStatusCodes.FEATURE_NOT_SUPPORTED?"not supported":"unknown (code "+n+")";}
     private void scan(){
         if(running)return;
+        if(eligible)stopTest("Route list refreshed; run the tone test again before confirmation");
         Set<Integer> selected=new HashSet<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())selected.add(e.getKey());
         outputs.clear();boxes.clear();deviceList.removeAllViews();
         StringBuilder c=new StringBuilder(Build.MANUFACTURER+" "+Build.MODEL+" • Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\n");
@@ -96,7 +97,7 @@ public class MainActivity extends Activity {
         if(running)return;
         List<AudioDeviceInfo> targets=new ArrayList<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())targets.add(outputs.get(e.getKey()));
         if(targets.size()<2){status.setText("Select at least two different outputs.");return;}
-        history.setLength(0);report.setText("");eligible=false;confirm.setEnabled(false);deny.setEnabled(false);lastRoutes="";
+        history.setLength(0);report.setText("");eligible=false;routesMatchedThroughout=true;confirm.setEnabled(false);deny.setEnabled(false);lastRoutes="";
         short[] pcm=tone();log("Requested outputs: "+targets.size());
         try{
             for(AudioDeviceInfo target:targets){
@@ -120,12 +121,16 @@ public class MainActivity extends Activity {
         try{for(Trial tr:trials){AudioDeviceInfo routed=tr.track.getRoutedDevice();s.append("Requested ").append(tr.target.getId()).append(" -> ").append(desc(routed)).append('\n');if(routed!=null)actual.add(routed.getId());if(routed==null||routed.getId()!=tr.target.getId())matched=false;}}
         catch(RuntimeException e){log("Route query failed: "+e);stopTest("Routing query failed");return;}
         String routes=s.toString();if(!routes.equals(lastRoutes)){log("At "+elapsed+" ms:\n"+routes);lastRoutes=routes;}
-        if(elapsed>=2000){eligible=true;confirm.setEnabled(true);deny.setEnabled(true);}
-        status.setText((matched&&actual.size()==trials.size()?"Distinct requested routes reported; listen to confirm.":"Requested routes not all verified; listen to confirm.")+"\n"+Math.max(0,SECONDS-elapsed/1000)+" seconds left");
-        if(elapsed>=SECONDS*1000){log("Final route snapshot: "+(matched?"matches requested routes":"does not match all requested routes"));stopTest("Test complete. Record what you heard.");}else handler.postDelayed(this,500);
+        boolean verified=matched&&actual.size()==trials.size()&&trials.size()>=2;
+        if(elapsed>=2000)routesMatchedThroughout&=verified;
+        eligible=elapsed>=SECONDS*1000&&routesMatchedThroughout&&verified;
+        confirm.setEnabled(eligible);deny.setEnabled(elapsed>=SECONDS*1000);
+        status.setText((verified?"Distinct requested routes reported.":"Requested routes not all verified; simultaneous playback will stay disabled.")+"\n"+Math.max(0,SECONDS-elapsed/1000)+" seconds left");
+        if(elapsed>=SECONDS*1000){log("Final route snapshot: "+(eligible?"distinct routes verified throughout the trial":"route verification failed or changed during the trial"));completeTest();}else handler.postDelayed(this,500);
     }};
-    private void answer(boolean yes){if(!eligible)return;log("Manual listening result: "+(yes?"all selected audible (user reported)":"not all selected audible"));confirm.setEnabled(false);deny.setEnabled(false);eligible=false;if(running)stopTest("Listening result recorded");else status.setText("Listening result recorded");}
-    private void stopTest(String reason){handler.removeCallbacks(poll);running=false;for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);start.setEnabled(outputs.size()>=2);for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
-    @Override protected void onPause(){if(running)stopTest("Stopped when app left foreground");super.onPause();}
+    private void answer(boolean yes){if(yes&&!eligible||!yes&&!deny.isEnabled())return;log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));stopTest("Listening result recorded");}
+    private void completeTest(){handler.removeCallbacks(poll);running=false;for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);start.setEnabled(outputs.size()>=2);for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
+    private void stopTest(String reason){handler.removeCallbacks(poll);running=false;eligible=false;confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);start.setEnabled(outputs.size()>=2);for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
+    @Override protected void onPause(){if(running||eligible)stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
     @Override protected void onDestroy(){stopTest("Closed");super.onDestroy();}
 }
