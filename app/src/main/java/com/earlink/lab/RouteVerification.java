@@ -1,0 +1,36 @@
+package com.earlink.lab;
+
+/**
+ * Tracks route verification samples after the output-routing settling window.
+ * A single failed sample permanently disqualifies a positive result for the trial.
+ */
+final class RouteVerification {
+    private final int requestedRouteCount;
+    private boolean matchedThroughout = true;
+    private boolean observed;
+    private boolean invalidated;
+
+    RouteVerification(int requestedRouteCount) {
+        this.requestedRouteCount = requestedRouteCount;
+    }
+
+    void recordPoll(boolean distinctRoutesMatch) {
+        if (invalidated) return;
+        observed = true;
+        matchedThroughout &= distinctRoutesMatch;
+    }
+
+    boolean canConfirm(boolean trialFinished, boolean finalPollMatches) {
+        return !invalidated
+                && trialFinished
+                && requestedRouteCount >= 2
+                && observed
+                && matchedThroughout
+                && finalPollMatches;
+    }
+
+    void invalidate() {
+        invalidated = true;
+        matchedThroughout = false;
+    }
+}
