@@ -1,0 +1,50 @@
+package com.earlink.lab;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class RouteVerificationTest {
+    @Test
+    public void requiresCompletedTrialAndMatchingSamples() {
+        RouteVerification verification = new RouteVerification(2);
+
+        verification.recordPoll(true);
+        assertFalse(verification.canConfirm(false, true));
+        assertTrue(verification.canConfirm(true, true));
+    }
+
+    @Test
+    public void oneMismatchPermanentlyDisqualifiesPositiveResult() {
+        RouteVerification verification = new RouteVerification(2);
+
+        verification.recordPoll(true);
+        verification.recordPoll(false);
+        verification.recordPoll(true);
+
+        assertFalse(verification.canConfirm(true, true));
+    }
+
+    @Test
+    public void requiresAtLeastTwoRequestedRoutesAndARecordedSample() {
+        RouteVerification oneRoute = new RouteVerification(1);
+        oneRoute.recordPoll(true);
+        assertFalse(oneRoute.canConfirm(true, true));
+
+        RouteVerification noSamples = new RouteVerification(2);
+        assertFalse(noSamples.canConfirm(true, true));
+    }
+
+    @Test
+    public void finalMismatchAndInvalidatedSessionCannotConfirm() {
+        RouteVerification finalMismatch = new RouteVerification(2);
+        finalMismatch.recordPoll(true);
+        assertFalse(finalMismatch.canConfirm(true, false));
+
+        RouteVerification invalidated = new RouteVerification(2);
+        invalidated.recordPoll(true);
+        invalidated.invalidate();
+        assertFalse(invalidated.canConfirm(true, true));
+    }
+}
