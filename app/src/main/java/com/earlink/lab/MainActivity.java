@@ -87,7 +87,18 @@ public class MainActivity extends Activity {
             }
         }catch(RuntimeException e){c.append("Bluetooth query failed: ").append(e.getClass().getSimpleName()).append('\n');}
         for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(mediaBluetooth(d)){
-            outputs.put(d.getId(),d);CheckBox b=new CheckBox(this);b.setText(desc(d));b.setTextColor(Color.WHITE);b.setChecked(selected.contains(d.getId()));boxes.put(d.getId(),b);deviceList.addView(b);
+            outputs.put(d.getId(),d);CheckBox b=new CheckBox(this);b.setText(desc(d));b.setTextColor(Color.WHITE);b.setChecked(selected.contains(d.getId()));
+            b.setOnCheckedChangeListener((button, checked) -> {
+                // A completed listening result belongs to the exact selection used by its trial.
+                if (!running && routeVerification != null) {
+                    routeVerification.invalidate();
+                    eligible = false;
+                    confirm.setEnabled(false);
+                    deny.setEnabled(false);
+                    status.setText("Selected outputs changed; run the tone test again before recording a result.");
+                }
+            });
+            boxes.put(d.getId(),b);deviceList.addView(b);
         }
         c.append("Exposed Bluetooth media outputs: ").append(outputs.size());capabilities.setText(c.toString());
         if(outputs.size()<2){TextView v=new TextView(this);v.setText("Android exposes fewer than two media outputs. Pair/connect a second headset and refresh. This may indicate a platform limit.");v.setTextColor(Color.LTGRAY);deviceList.addView(v);}
