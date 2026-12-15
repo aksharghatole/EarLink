@@ -73,4 +73,32 @@ public class RouteVerificationTest {
         fresh.recordPoll(true);
         assertTrue(fresh.canConfirm(true, true));
     }
+
+    @Test
+    public void speakerFallbackAfterMatchingSampleCannotBeRecovered() {
+        RouteVerification verification = new RouteVerification(2);
+        verification.recordPoll(true);
+        verification.recordPoll(RouteVerification.routeMatches(true, 7, 1));
+        verification.recordPoll(RouteVerification.routeMatches(true, 7, 7));
+        assertFalse(verification.canConfirm(true, true));
+    }
+
+    @Test
+    public void missingObservedRouteDisqualifiesTrialEvenAfterReconnect() {
+        RouteVerification verification = new RouteVerification(2);
+        verification.recordPoll(true);
+        verification.recordPoll(RouteVerification.routeMatches(true, 7, null));
+        verification.recordPoll(true);
+        assertFalse(verification.canConfirm(true, true));
+    }
+
+    @Test
+    public void permissionLossAfterCompletedTrialClearsConfirmation() {
+        RouteVerification verification = new RouteVerification(2);
+        verification.recordPoll(true);
+        assertTrue(verification.canConfirm(true, true));
+        // MainActivity stops and invalidates the trial on permission loss.
+        verification.invalidate();
+        assertFalse(verification.canConfirm(true, true));
+    }
 }
