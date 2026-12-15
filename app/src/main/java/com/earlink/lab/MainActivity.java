@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
     private String feature(int n){return n==BluetoothStatusCodes.FEATURE_SUPPORTED?"supported":n==BluetoothStatusCodes.FEATURE_NOT_SUPPORTED?"not supported":"unknown (code "+n+")";}
     private void scan(){
         if(running)return;
-        if(eligible)stopTest("Route list refreshed; run the tone test again before confirmation");
+        if(routeVerification!=null)stopTest("Route list refreshed; run the tone test again before confirmation");
         Set<Integer> selected=new HashSet<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())selected.add(e.getKey());
         outputs.clear();boxes.clear();deviceList.removeAllViews();
         StringBuilder c=new StringBuilder(Build.MANUFACTURER+" "+Build.MODEL+" • Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\n");
@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
             }
         }catch(RuntimeException e){c.append("Bluetooth query failed: ").append(e.getClass().getSimpleName()).append('\n');}
         for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(mediaBluetooth(d)){
-            outputs.put(d.getId(),d);CheckBox b=new CheckBox(this);b.setText(desc(d));b.setTextColor(Color.WHITE);b.setChecked(selected.contains(d.getId()));boxes.put(d.getId(),b);deviceList.addView(b);
+            outputs.put(d.getId(),d);CheckBox b=new CheckBox(this);b.setText(desc(d));b.setTextColor(Color.WHITE);b.setChecked(selected.contains(d.getId()));b.setOnCheckedChangeListener((button,checked)->{if(!running&&routeVerification!=null)stopTest("Selected outputs changed; run the tone test again before recording a result");});boxes.put(d.getId(),b);deviceList.addView(b);
         }
         c.append("Exposed Bluetooth media outputs: ").append(outputs.size());capabilities.setText(c.toString());
         if(outputs.size()<2){TextView v=new TextView(this);v.setText("Android exposes fewer than two media outputs. Pair/connect a second headset and refresh. This may indicate a platform limit.");v.setTextColor(Color.LTGRAY);deviceList.addView(v);}
@@ -135,6 +135,6 @@ public class MainActivity extends Activity {
     private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));stopTest("Listening result recorded");}
     private void completeTest(){handler.removeCallbacks(poll);running=false;for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);start.setEnabled(permitted()&&outputs.size()>=2);for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
     private void stopTest(String reason){handler.removeCallbacks(poll);running=false;eligible=false;confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(routeVerification!=null){routeVerification.invalidate();routeVerification=null;}if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);start.setEnabled(permitted()&&outputs.size()>=2);for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
-    @Override protected void onPause(){if(running||eligible)stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
+    @Override protected void onPause(){if(running||routeVerification!=null)stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
     @Override protected void onDestroy(){stopTest("Closed");super.onDestroy();}
 }
