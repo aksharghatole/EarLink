@@ -14,6 +14,10 @@ final class RouteVerification {
         this.requestedRouteCount = requestedRouteCount;
     }
 
+    static boolean routeMatches(boolean preferenceAccepted, int requestedId, Integer observedId) {
+        return preferenceAccepted && observedId != null && observedId == requestedId;
+    }
+
     void recordPoll(boolean distinctRoutesMatch) {
         if (invalidated) return;
         observed = true;
