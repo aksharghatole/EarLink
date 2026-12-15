@@ -7,6 +7,18 @@ import org.junit.Test;
 
 public class RouteVerificationTest {
     @Test
+    public void rejectedPreferenceCannotVerifyEvenWhenObservedIdMatches() {
+        assertFalse(RouteVerification.routeMatches(false, 7, 7));
+        assertFalse(RouteVerification.routeMatches(true, 7, null));
+        assertFalse(RouteVerification.routeMatches(true, 7, 1));
+        assertTrue(RouteVerification.routeMatches(true, 7, 7));
+        RouteVerification verification = new RouteVerification(2);
+        verification.recordPoll(RouteVerification.routeMatches(false, 7, 7));
+        verification.recordPoll(true);
+        assertFalse(verification.canConfirm(true, true));
+    }
+
+    @Test
     public void requiresCompletedTrialAndMatchingSamples() {
         RouteVerification verification = new RouteVerification(2);
 
