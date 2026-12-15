@@ -74,7 +74,8 @@ public class MainActivity extends Activity {
         Set<Integer> selected=new HashSet<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())selected.add(e.getKey());
         outputs.clear();boxes.clear();deviceList.removeAllViews();
         StringBuilder c=new StringBuilder(Build.MANUFACTURER+" "+Build.MODEL+" • Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\n");
-        BluetoothAdapter adapter=getSystemService(BluetoothManager.class).getAdapter();
+        BluetoothManager manager=getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
         if(adapter==null)c.append("No Bluetooth adapter\n");
         else if(!permitted())c.append("Bluetooth permission not granted\n");
         else try{
@@ -137,7 +138,12 @@ public class MainActivity extends Activity {
         status.setText((verified?"Distinct requested routes reported.":"Requested routes not all verified; simultaneous playback will stay disabled.")+"\n"+Math.max(0,SECONDS-elapsed/1000)+" seconds left");
         if(elapsed>=SECONDS*1000){log("Final route snapshot: "+(eligible?"distinct routes verified throughout the trial":"route verification failed or changed during the trial"));completeTest();}else handler.postDelayed(this,500);
     }};
-    private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));stopTest("Listening result recorded");}
+    private boolean selectedOutputsStillConnected(){
+        Set<Integer> connected=new HashSet<>();for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(mediaBluetooth(d))connected.add(d.getId());
+        for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked()&&!connected.contains(e.getKey()))return false;
+        return true;
+    }
+    private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;if(yes&&!selectedOutputsStillConnected()){stopTest("Selected output disconnected; refresh and repeat the test");scan();return;}log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));stopTest("Listening result recorded");}
     private void completeTest(){handler.removeCallbacks(poll);running=false;for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
     private void stopTest(String reason){handler.removeCallbacks(poll);running=false;eligible=false;confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(routeVerification!=null){routeVerification.invalidate();routeVerification=null;log("Trial closed: "+reason);}if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
     @Override protected void onPause(){if(running||routeVerification!=null)stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
