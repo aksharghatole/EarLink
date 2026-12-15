@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
                     if(t.write(pcm,0,pcm.length)!=pcm.length)throw new IllegalStateException("Short PCM write");
                     if(t.setLoopPoints(0,pcm.length,-1)!=AudioTrack.SUCCESS)throw new IllegalStateException("Loop setup failed");
                     t.setVolume(.25f);log(desc(target)+" preference accepted="+accepted);
+                    if(!accepted){stopTest("Android rejected a requested audio route; no tone played. Refresh outputs and retry.");return;}
                 }finally{if(!registered)t.release();}
             }
             for(Trial tr:trials)tr.track.play();
