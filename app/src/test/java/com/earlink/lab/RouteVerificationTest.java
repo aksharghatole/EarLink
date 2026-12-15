@@ -59,4 +59,18 @@ public class RouteVerificationTest {
         invalidated.invalidate();
         assertFalse(invalidated.canConfirm(true, true));
     }
+    @Test
+    public void lateMatchingPollsCannotReviveInvalidatedTrial() {
+        RouteVerification invalidated = new RouteVerification(2);
+        invalidated.recordPoll(true);
+        invalidated.invalidate();
+        invalidated.recordPoll(true);
+        invalidated.recordPoll(true);
+        assertFalse(invalidated.canConfirm(true, true));
+
+        RouteVerification fresh = new RouteVerification(2);
+        assertFalse(fresh.canConfirm(true, true));
+        fresh.recordPoll(true);
+        assertTrue(fresh.canConfirm(true, true));
+    }
 }
