@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
     private final Runnable poll=new Runnable(){public void run(){
         if(!running)return;
         long elapsed=SystemClock.elapsedRealtime()-begun;StringBuilder s=new StringBuilder();Set<Integer> actual=new HashSet<>();boolean matched=true;
-        try{for(Trial tr:trials){AudioDeviceInfo routed=tr.track.getRoutedDevice();s.append("Requested ").append(tr.target.getId()).append(" -> ").append(desc(routed)).append('\n');if(routed!=null)actual.add(routed.getId());if(routed==null||routed.getId()!=tr.target.getId())matched=false;}}
+        try{for(Trial tr:trials){AudioDeviceInfo routed=tr.track.getRoutedDevice();s.append("Requested ").append(tr.target.getId()).append(" -> ").append(desc(routed)).append('\n');if(routed!=null)actual.add(routed.getId());if(!RouteVerification.routeMatches(tr.accepted,tr.target.getId(),routed==null?null:routed.getId()))matched=false;}}
         catch(RuntimeException e){log("Route query failed: "+e);stopTest("Routing query failed");return;}
         String routes=s.toString();if(!routes.equals(lastRoutes)){log("At "+elapsed+" ms:\n"+routes);lastRoutes=routes;}
         boolean verified=matched&&actual.size()==trials.size()&&trials.size()>=2;
