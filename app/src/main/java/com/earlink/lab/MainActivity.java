@@ -129,6 +129,7 @@ public class MainActivity extends Activity {
     private final Runnable poll=new Runnable(){public void run(){
         if(!running)return;
         if(!permitted()){stopTest("Bluetooth permission lost; tracks released");return;}
+        if(!selectedOutputsStillConnected()){stopTest("Selected output disconnected; tracks released");return;}
         long elapsed=SystemClock.elapsedRealtime()-begun;StringBuilder s=new StringBuilder();Set<Integer> actual=new HashSet<>();int matchedCount=0;
         try{for(Trial tr:trials){AudioDeviceInfo routed=tr.track.getRoutedDevice();s.append("Requested ").append(tr.target.getId()).append(" -> ").append(desc(routed)).append('\n');if(routed!=null)actual.add(routed.getId());if(RouteVerification.routeMatches(tr.accepted,tr.target.getId(),routed==null?null:routed.getId()))matchedCount++;}}
         catch(RuntimeException e){log("Route query failed: "+e);stopTest("Routing query failed");return;}
@@ -143,7 +144,9 @@ public class MainActivity extends Activity {
         if(elapsed>=SECONDS*1000){diagnostics.finish(eligible,elapsed);log("Final route snapshot: "+(eligible?"distinct routes verified throughout the trial":"route verification failed or changed during the trial"));completeTest();}else handler.postDelayed(this,500);
     }};
     private boolean selectedOutputsStillConnected(){
-        Set<Integer> connected=new HashSet<>();for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(mediaBluetooth(d))connected.add(d.getId());
+        Set<Integer> connected=new HashSet<>();
+        try{for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(mediaBluetooth(d))connected.add(d.getId());}
+        catch(RuntimeException e){return false;}
         for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked()&&!connected.contains(e.getKey()))return false;
         return true;
     }
