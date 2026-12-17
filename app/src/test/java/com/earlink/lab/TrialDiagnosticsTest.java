@@ -1,0 +1,68 @@
+package com.earlink.lab;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import org.junit.Test;
+
+public class TrialDiagnosticsTest {
+    @Test public void incompleteTrialReportsNoSampleAndInterruption() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.close("Bluetooth permission lost", 200);
+        String report = summary.render();
+        assertTrue(report.contains("Trial state: Interrupted"));
+        assertTrue(report.contains("Requested outputs: 2"));
+        assertTrue(report.contains("Latest observed matches: No sample"));
+        assertTrue(report.contains("Duration (ms): 200"));
+        assertTrue(report.contains("Interruption/invalidation: Bluetooth permission lost"));
+        assertTrue(report.contains("Manual listening result: Not recorded"));
+    }
+
+    @Test public void completedSoftwareMatchIsSeparateFromManualListening() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.recordSample(2, 15000);
+        summary.finish(true, 15000);
+        assertTrue(summary.render().contains("Software route result: Distinct requested routes reported"));
+        assertTrue(summary.render().contains("Manual listening result: Not recorded"));
+        summary.recordListening(true);
+        summary.close("Listening result recorded", 22000);
+        String report = summary.render();
+        assertTrue(report.contains("Trial state: Completed"));
+        assertTrue(report.contains("Manual listening result: All selected audible (user reported)"));
+        assertTrue(report.contains("Duration (ms): 15000"));
+        assertFalse(report.contains("22000"));
+    }
+
+    @Test public void invalidatedTrialRetainsHistoricalSoftwareResultButRejectsLateAnswer() {
+        TrialDiagnostics summary = new TrialDiagnostics(3);
+        summary.recordSample(3, 15000);
+        summary.finish(true, 15000);
+        summary.close("Selected output disconnected", 18000);
+        summary.recordListening(true);
+        String report = summary.render();
+        assertTrue(report.contains("Trial state: Invalidated"));
+        assertTrue(report.contains("Latest observed matches: 3/3"));
+        assertTrue(report.contains("Software route result: Distinct requested routes reported"));
+        assertTrue(report.contains("Interruption/invalidation: Selected output disconnected"));
+        assertTrue(report.contains("Manual listening result: Not recorded"));
+    }
+
+    @Test public void failedVerificationIsNotRecoveredByFinalMatchingSample() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.recordSample(1, 3000);
+        summary.recordSample(2, 15000);
+        summary.finish(false, 15000);
+        summary.recordListening(true);
+        assertTrue(summary.render().contains("Latest observed matches: 2/2"));
+        assertTrue(summary.render().contains("Software route result: Failed"));
+        assertTrue(summary.render().contains("Manual listening result: Not recorded"));
+        summary.recordListening(false);
+        assertTrue(summary.render().contains("Manual listening result: Not all selected audible (user reported)"));
+    }
+
+    @Test public void oneOutputCannotProducePositiveVerification() {
+        TrialDiagnostics summary = new TrialDiagnostics(1);
+        summary.recordSample(1, 15000);
+        summary.finish(true, 15000);
+        assertTrue(summary.render().contains("Software route result: Failed"));
+    }
+}
