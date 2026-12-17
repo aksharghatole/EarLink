@@ -46,6 +46,18 @@ public class TrialDiagnosticsTest {
         assertTrue(report.contains("Manual listening result: Not recorded"));
     }
 
+    @Test public void disconnectedOutputInvalidatesUnansweredNegativeResult() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.recordSample(1, 15000);
+        summary.finish(false, 15000);
+        summary.close("Selected output disconnected; refresh and repeat the test", 16500);
+        summary.recordListening(false);
+        String report = summary.render();
+        assertTrue(report.contains("Trial state: Invalidated"));
+        assertTrue(report.contains("Manual listening result: Not recorded"));
+        assertTrue(report.contains("Interruption/invalidation: Selected output disconnected"));
+    }
+
     @Test public void failedVerificationIsNotRecoveredByFinalMatchingSample() {
         TrialDiagnostics summary = new TrialDiagnostics(2);
         summary.recordSample(1, 3000);
