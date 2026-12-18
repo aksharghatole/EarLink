@@ -7,6 +7,8 @@ package com.earlink.lab;
 final class TrialDiagnostics {
     private final int requested;
     private int latestMatches = -1;
+    private int minimumMatches = -1;
+    private int samples;
     private long durationMs;
     private String software = "Not completed";
     private String listening = "Not recorded";
@@ -21,6 +23,8 @@ final class TrialDiagnostics {
     void recordSample(int matched, long elapsedMs) {
         if (!state.equals("In progress")) return;
         latestMatches = matched;
+        minimumMatches = samples == 0 ? matched : Math.min(minimumMatches, matched);
+        samples++;
         durationMs = Math.max(durationMs, elapsedMs);
     }
 
@@ -59,6 +63,8 @@ final class TrialDiagnostics {
         return "Trial state: " + state
                 + "\nRequested outputs: " + requested
                 + "\nLatest observed matches: " + (latestMatches < 0 ? "No sample" : latestMatches + "/" + requested)
+                + "\nRoute samples: " + samples
+                + "\nFewest matching outputs: " + (samples == 0 ? "No sample" : minimumMatches + "/" + requested)
                 + "\nDuration (ms): " + durationMs
                 + "\nSoftware route result: " + software
                 + "\nRoute failure: " + failure

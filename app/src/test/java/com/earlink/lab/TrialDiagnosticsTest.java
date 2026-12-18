@@ -12,6 +12,8 @@ public class TrialDiagnosticsTest {
         assertTrue(report.contains("Trial state: Interrupted"));
         assertTrue(report.contains("Requested outputs: 2"));
         assertTrue(report.contains("Latest observed matches: No sample"));
+        assertTrue(report.contains("Route samples: 0"));
+        assertTrue(report.contains("Fewest matching outputs: No sample"));
         assertTrue(report.contains("Duration (ms): 200"));
         assertTrue(report.contains("Interruption/invalidation: Bluetooth permission lost"));
         assertTrue(report.contains("Manual listening result: Not recorded"));
@@ -63,8 +65,11 @@ public class TrialDiagnosticsTest {
         summary.recordSample(1, 3000);
         summary.recordSample(2, 15000);
         summary.finish(false, 15000);
+        summary.recordSample(0, 16000); // Late polls must not alter the completed report.
         summary.recordListening(true);
         assertTrue(summary.render().contains("Latest observed matches: 2/2"));
+        assertTrue(summary.render().contains("Route samples: 2"));
+        assertTrue(summary.render().contains("Fewest matching outputs: 1/2"));
         assertTrue(summary.render().contains("Software route result: Failed"));
         assertTrue(summary.render().contains("Manual listening result: Not recorded"));
         summary.recordListening(false);
