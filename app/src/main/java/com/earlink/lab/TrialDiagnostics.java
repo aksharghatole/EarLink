@@ -9,6 +9,8 @@ final class TrialDiagnostics {
     private int latestMatches = -1;
     private int minimumMatches = -1;
     private int samples;
+    private int verifiedWindowSamples;
+    private int minimumVerifiedWindowMatches = -1;
     private long durationMs;
     private String software = "Not completed";
     private String listening = "Not recorded";
@@ -25,6 +27,10 @@ final class TrialDiagnostics {
         latestMatches = matched;
         minimumMatches = samples == 0 ? matched : Math.min(minimumMatches, matched);
         samples++;
+        if (elapsedMs >= RouteVerification.SETTLE_MILLIS) {
+            minimumVerifiedWindowMatches = verifiedWindowSamples == 0 ? matched : Math.min(minimumVerifiedWindowMatches, matched);
+            verifiedWindowSamples++;
+        }
         durationMs = Math.max(durationMs, elapsedMs);
     }
 
@@ -32,7 +38,7 @@ final class TrialDiagnostics {
         if (!state.equals("In progress")) return;
         durationMs = Math.max(durationMs, elapsedMs);
         state = "Completed";
-        if (verified && requested >= 2 && samples > 0 && minimumMatches == requested && latestMatches == requested) {
+        if (verified && requested >= 2 && verifiedWindowSamples > 0 && minimumVerifiedWindowMatches == requested && latestMatches == requested) {
             software = "Distinct requested routes reported";
         } else {
             software = "Failed";
@@ -65,6 +71,8 @@ final class TrialDiagnostics {
                 + "\nLatest observed matches: " + (latestMatches < 0 ? "No sample" : latestMatches + "/" + requested)
                 + "\nRoute samples: " + samples
                 + "\nFewest matching outputs: " + (samples == 0 ? "No sample" : minimumMatches + "/" + requested)
+                + "\nPost-settling samples: " + verifiedWindowSamples
+                + "\nFewest post-settling matches: " + (verifiedWindowSamples == 0 ? "No sample" : minimumVerifiedWindowMatches + "/" + requested)
                 + "\nDuration (ms): " + durationMs
                 + "\nSoftware route result: " + software
                 + "\nRoute failure: " + failure

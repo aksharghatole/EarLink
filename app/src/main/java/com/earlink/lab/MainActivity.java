@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
         boolean verified=matchedCount==trials.size()&&actual.size()==trials.size()&&trials.size()>=2;
         diagnostics.recordSample(matchedCount,elapsed);updateReport();
         // Let preferred outputs settle for two seconds, then require every later poll to match.
-        if(elapsed>=2000)routeVerification.recordPoll(verified);
+        if(elapsed>=RouteVerification.SETTLE_MILLIS)routeVerification.recordPoll(verified);
         eligible=routeVerification.canConfirm(elapsed>=SECONDS*1000,verified);
         confirm.setEnabled(eligible);deny.setEnabled(elapsed>=SECONDS*1000);
         status.setText((verified?"Distinct requested routes reported.":"Requested routes not all verified; simultaneous playback will stay disabled.")+"\n"+Math.max(0,SECONDS-elapsed/1000)+" seconds left");
