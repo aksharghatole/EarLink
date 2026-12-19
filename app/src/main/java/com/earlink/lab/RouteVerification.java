@@ -5,6 +5,7 @@ package com.earlink.lab;
  * A single failed sample permanently disqualifies a positive result for the trial.
  */
 final class RouteVerification {
+    static final long SETTLE_MILLIS = 2000L;
     private final int requestedRouteCount;
     private boolean matchedThroughout = true;
     private boolean observed;
