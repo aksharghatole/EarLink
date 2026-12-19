@@ -32,7 +32,7 @@ final class TrialDiagnostics {
         if (!state.equals("In progress")) return;
         durationMs = Math.max(durationMs, elapsedMs);
         state = "Completed";
-        if (verified && requested >= 2 && latestMatches == requested) {
+        if (verified && requested >= 2 && samples > 0 && minimumMatches == requested && latestMatches == requested) {
             software = "Distinct requested routes reported";
         } else {
             software = "Failed";
