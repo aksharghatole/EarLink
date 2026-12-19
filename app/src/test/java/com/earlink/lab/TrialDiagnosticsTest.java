@@ -78,12 +78,27 @@ public class TrialDiagnosticsTest {
 
     @Test public void verifiedFlagCannotOverrideEarlierMismatch() {
         TrialDiagnostics summary = new TrialDiagnostics(2);
-        summary.recordSample(1, 1000);
+        summary.recordSample(1, 2000);
         summary.recordSample(2, 15000);
         summary.finish(true, 15000);
         summary.recordListening(true);
         assertTrue(summary.render().contains("Software route result: Failed"));
         assertTrue(summary.render().contains("Manual listening result: Not recorded"));
+    }
+
+    @Test public void settlingMismatchDoesNotDisqualifyStableVerifiedRoutes() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.recordSample(0, 1000);
+        summary.recordSample(2, 2000);
+        summary.recordSample(2, 15000);
+        summary.finish(true, 15000);
+        summary.recordListening(true);
+        String report = summary.render();
+        assertTrue(report.contains("Fewest matching outputs: 0/2"));
+        assertTrue(report.contains("Post-settling samples: 2"));
+        assertTrue(report.contains("Fewest post-settling matches: 2/2"));
+        assertTrue(report.contains("Software route result: Distinct requested routes reported"));
+        assertTrue(report.contains("Manual listening result: All selected audible"));
     }
 
     @Test public void oneOutputCannotProducePositiveVerification() {
