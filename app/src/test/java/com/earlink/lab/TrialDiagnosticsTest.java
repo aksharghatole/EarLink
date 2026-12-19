@@ -76,6 +76,16 @@ public class TrialDiagnosticsTest {
         assertTrue(summary.render().contains("Manual listening result: Not all selected audible (user reported)"));
     }
 
+    @Test public void verifiedFlagCannotOverrideEarlierMismatch() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.recordSample(1, 1000);
+        summary.recordSample(2, 15000);
+        summary.finish(true, 15000);
+        summary.recordListening(true);
+        assertTrue(summary.render().contains("Software route result: Failed"));
+        assertTrue(summary.render().contains("Manual listening result: Not recorded"));
+    }
+
     @Test public void oneOutputCannotProducePositiveVerification() {
         TrialDiagnostics summary = new TrialDiagnostics(1);
         summary.recordSample(1, 15000);
