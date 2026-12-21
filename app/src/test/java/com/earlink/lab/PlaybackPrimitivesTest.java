@@ -122,4 +122,64 @@ public class PlaybackPrimitivesTest {
         assertEquals(0, buffer.size());
         assertEquals(8, buffer.remainingCapacity());
     }
+    @Test
+    public void pcmFanOutDeliversIdenticalOrderedFramesToEveryOutput() {
+        PcmFanOut fanOut = new PcmFanOut(2, 8);
+        byte[] first = {1, 2, 3, 4};
+        byte[] second = {5, 6, 7, 8};
+        assertTrue(fanOut.offer(first, 0, first.length));
+        assertTrue(fanOut.offer(second, 0, second.length));
+        byte[] left = new byte[8];
+        byte[] right = new byte[8];
+        assertEquals(8, fanOut.read(0, left, 0, left.length));
+        assertEquals(8, fanOut.read(1, right, 0, right.length));
+        assertEquals(1, left[0]);
+        assertEquals(8, left[7]);
+        assertEquals(1, right[0]);
+        assertEquals(8, right[7]);
+    }
+
+    @Test
+    public void slowOutputAppliesBackpressureWithoutPartialFanOut() {
+        PcmFanOut fanOut = new PcmFanOut(2, 4);
+        byte[] first = {1, 2, 3, 4};
+        byte[] next = {5, 6};
+        assertTrue(fanOut.offer(first, 0, first.length));
+        assertEquals(4, fanOut.read(0, new byte[4], 0, 4));
+        assertFalse(fanOut.offer(next, 0, next.length));
+        assertEquals(0, fanOut.queuedBytes(0));
+        assertEquals(4, fanOut.queuedBytes(1));
+        assertEquals(4, fanOut.read(1, new byte[4], 0, 4));
+        assertTrue(fanOut.offer(next, 0, next.length));
+        assertEquals(2, fanOut.queuedBytes(0));
+        assertEquals(2, fanOut.queuedBytes(1));
+    }
+
+    @Test
+    public void pcmFanOutRejectsOddChunksAndClearsOnClose() {
+        PcmFanOut fanOut = new PcmFanOut(2, 8);
+        try {
+            fanOut.offer(new byte[] {1, 2, 3}, 0, 3);
+            throw new AssertionError("Expected odd PCM chunk to fail");
+        } catch (IllegalArgumentException expected) {
+            // A chunk must contain whole 16-bit samples.
+        }
+        assertTrue(fanOut.offer(new byte[] {1, 2, 3, 4}, 0, 4));
+        fanOut.close();
+        assertTrue(fanOut.isClosed());
+        assertEquals(0, fanOut.queuedBytes(0));
+        assertEquals(0, fanOut.queuedBytes(1));
+        assertFalse(fanOut.offer(new byte[] {5, 6}, 0, 2));
+    }
+
+    @Test
+    public void pcmFanOutRequiresAtLeastTwoOutputs() {
+        try {
+            new PcmFanOut(1, 8);
+            throw new AssertionError("Expected single-output fan-out to fail");
+        } catch (IllegalArgumentException expected) {
+            // This primitive is specifically for multi-output playback.
+        }
+    }
+
 }
