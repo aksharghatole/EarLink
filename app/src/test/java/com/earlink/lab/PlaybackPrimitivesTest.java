@@ -71,7 +71,7 @@ public class PlaybackPrimitivesTest {
         byte[] input = {1, 2, 3, 4, 5, 6, 7, 8};
         assertEquals(6, buffer.capacity());
         assertEquals(6, buffer.write(input, 0, input.length));
-        assertEquals(4, buffer.size());
+        assertEquals(6, buffer.size());
         assertEquals(0, buffer.remainingCapacity());
         assertEquals(0, buffer.write(input, 0, 2));
 
@@ -82,7 +82,7 @@ public class PlaybackPrimitivesTest {
         assertEquals(2, buffer.size());
 
         assertEquals(2, buffer.write(input, 6, 2));
-        assertEquals(6, buffer.size());
+        assertEquals(4, buffer.size());
         assertEquals(4, buffer.read(output, 0, output.length));
         assertEquals(5, output[0]);
         assertEquals(6, output[1]);
