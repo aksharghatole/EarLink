@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(26),dp(20),dp(32));root.setBackgroundColor(Color.rgb(17,24,39));scroll.addView(root);setContentView(scroll);
         audio.registerAudioDeviceCallback(deviceCallback,handler);
         label("EARLINK / LAB",13);label("Direct audio sharing",28);
-        label("Pair your headphones in Android settings. Select at least two media outputs and run a quiet 15-second test. Keep system media volume low. No microphone or internet access.",15);
+        label("Pair your headphones in Android settings. Select two to four media outputs and run a quiet 15-second test. Keep system media volume low. No microphone or internet access.",15);
         capabilities=label("",14);
         button("Open Bluetooth settings",()->{stopTest("Stopped before settings");startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));});
         button("Allow Bluetooth access",()->{if(Build.VERSION.SDK_INT>=31&&!permitted())requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},7);else scan();});
@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
         if(running)return;
         List<AudioDeviceInfo> targets=new ArrayList<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())targets.add(outputs.get(e.getKey()));
         if(!RouteVerification.canStart(permitted(),targets.size())){
-            status.setText(permitted()?"Select at least two different outputs.":"Bluetooth permission required; allow access before testing");
+            status.setText(!permitted()?"Bluetooth permission required; allow access before testing":targets.size()>RouteVerification.MAX_OUTPUTS?"Select no more than four outputs for the bounded playback pipeline.":"Select at least two different outputs.");
             updateStartAvailability();
             return;
         }
