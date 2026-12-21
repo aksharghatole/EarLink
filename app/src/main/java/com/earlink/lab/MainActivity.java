@@ -7,6 +7,9 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothStatusCodes;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.media.*;
 import android.os.*;
@@ -24,13 +27,15 @@ public class MainActivity extends Activity {
     private LinearLayout root, deviceList;
     private TextView capabilities, report, status;
     private Button start, stop, refresh, confirm, deny;
+    private Uri selectedAudioUri;
+    private TextView selectedAudio;
     private boolean running, eligible;
     private RouteVerification routeVerification;
     private final PlaybackEligibility playbackEligibility = new PlaybackEligibility();
     private TrialDiagnostics diagnostics;
     private long begun;
     private String lastRoutes = "";
-    private static final int RATE=48000, SECONDS=15;
+    private static final int RATE=48000, SECONDS=15, PICK_AUDIO_REQUEST=41;
     private final AudioDeviceCallback deviceCallback = new AudioDeviceCallback() {
         @Override public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) { handleAudioDeviceChange(); }
         @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) { handleAudioDeviceChange(); }
@@ -55,6 +60,8 @@ public class MainActivity extends Activity {
         refresh=button("Refresh connected outputs",this::scan);
         label("Available media outputs",20);
         deviceList=new LinearLayout(this);deviceList.setOrientation(LinearLayout.VERTICAL);root.addView(deviceList);
+        selectedAudio=label("No local audio selected",14);
+        button("Choose local audio file",this::pickLocalAudio);
         start=button("Start simultaneous tone test",this::startTest);
         stop=button("Stop / restore normal playback",()->stopTest("Stopped by user"));stop.setEnabled(false);
         status=label("Ready",16);
@@ -64,6 +71,42 @@ public class MainActivity extends Activity {
         label("Copy includes the trial summary and device capabilities, not individual output names or IDs.",13);
         button("Copy diagnostic report",()->{((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("EarLink report",capabilities.getText()+"\n\n"+(diagnostics==null?"No trial started":diagnostics.render())));Toast.makeText(this,"Report copied",Toast.LENGTH_SHORT).show();});
         if(Build.VERSION.SDK_INT>=31&&!permitted())requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},7);
+    }
+    private void pickLocalAudio(){
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent,PICK_AUDIO_REQUEST);
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=PICK_AUDIO_REQUEST||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        String mime=getContentResolver().getType(uri);
+        if(!LocalAudioFilePolicy.isSupportedAudioMimeType(mime)){
+            selectedAudioUri=null;
+            selectedAudio.setText("Unsupported or unknown audio format. Choose a file reported as audio/*.");
+            status.setText("No supported local audio selected.");
+            return;
+        }
+        try{
+            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }catch(SecurityException|UnsupportedOperationException ignored){
+            // Some document providers grant only a temporary read permission.
+        }
+        selectedAudioUri=uri;
+        selectedAudio.setText("Selected local audio: "+displayName(uri)+" ("+mime+")");
+        status.setText("File selected. Playback remains disabled until the bounded decoder and track pipeline is integrated.");
+    }
+    private String displayName(Uri uri){
+        try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(cursor!=null&&cursor.moveToFirst()){
+                int index=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if(index>=0){String name=cursor.getString(index);if(name!=null&&!name.trim().isEmpty())return name;}
+            }
+        }catch(RuntimeException ignored){}
+        return "Audio document";
     }
     private boolean permitted(){return Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
     @Override protected void onResume(){super.onResume();if(!permitted())stopTest("Bluetooth permission unavailable; playback eligibility cleared");scan();}
