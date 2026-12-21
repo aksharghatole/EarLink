@@ -13,6 +13,8 @@ public class RouteVerificationTest {
         assertFalse(RouteVerification.canStart(true, 1));
         assertTrue(RouteVerification.canStart(true, 2));
         assertTrue(RouteVerification.canStart(true, 3));
+        assertTrue(RouteVerification.canStart(true, 4));
+        assertFalse(RouteVerification.canStart(true, 5));
     }
 
     @Test
@@ -52,6 +54,10 @@ public class RouteVerificationTest {
         RouteVerification oneRoute = new RouteVerification(1);
         oneRoute.recordPoll(true);
         assertFalse(oneRoute.canConfirm(true, true));
+
+        RouteVerification tooManyRoutes = new RouteVerification(RouteVerification.MAX_OUTPUTS + 1);
+        tooManyRoutes.recordPoll(true);
+        assertFalse(tooManyRoutes.canConfirm(true, true));
 
         RouteVerification noSamples = new RouteVerification(2);
         assertFalse(noSamples.canConfirm(true, true));
