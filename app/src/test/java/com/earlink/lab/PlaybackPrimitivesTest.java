@@ -46,6 +46,7 @@ public class PlaybackPrimitivesTest {
         assertFalse(gate.canPlay(false, 2));
         assertFalse(gate.canPlay(true, 1));
         assertTrue(gate.canPlay(true, 2));
+        assertFalse(gate.canPlay(true, RouteVerification.MAX_OUTPUTS + 1));
 
         gate.invalidate();
         assertFalse(gate.canPlay(true, 2));
