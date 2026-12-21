@@ -107,4 +107,46 @@ public class TrialDiagnosticsTest {
         summary.finish(true, 15000);
         assertTrue(summary.render().contains("Software route result: Failed"));
     }
+    @Test public void singleHeadsetAndSpeakerFallbackRemainNegativeInCopiedDiagnostics() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.recordSample(1, 2500);
+        summary.finish(false, 3000);
+        String report = summary.render();
+        assertTrue(report.contains("Requested outputs: 2"));
+        assertTrue(report.contains("Latest observed matches: 1/2"));
+        assertTrue(report.contains("Fewest post-settling matches: 1/2"));
+        assertTrue(report.contains("Software route result: Failed"));
+        assertTrue(report.contains("Manual listening result: Not recorded"));
+    }
+
+    @Test public void routeChangeDuringTrialIsRetainedAsFailedObservedHistory() {
+        RouteVerification verification = new RouteVerification(2);
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        verification.recordPoll(true);
+        summary.recordSample(2, 2500);
+        verification.recordPoll(false); // One selected output falls back during the trial.
+        summary.recordSample(1, 3000);
+        verification.recordPoll(true); // A later match must not erase the route change.
+        summary.recordSample(2, 3500);
+        boolean canConfirm = verification.canConfirm(true, true);
+        summary.finish(canConfirm, 3500);
+        assertFalse(canConfirm);
+        String report = summary.render();
+        assertTrue(report.contains("Requested outputs: 2"));
+        assertTrue(report.contains("Latest observed matches: 2/2"));
+        assertTrue(report.contains("Fewest post-settling matches: 1/2"));
+        assertTrue(report.contains("Software route result: Failed"));
+        assertTrue(report.contains("Manual listening result: Not recorded"));
+    }
+
+    @Test public void rejectedPreferredRouteIsReportedAsInterruptedWithoutObservedMatch() {
+        TrialDiagnostics summary = new TrialDiagnostics(2);
+        summary.close("Android rejected a requested audio route; no tone played", 0);
+        String report = summary.render();
+        assertTrue(report.contains("Trial state: Interrupted"));
+        assertTrue(report.contains("Requested outputs: 2"));
+        assertTrue(report.contains("Latest observed matches: No sample"));
+        assertTrue(report.contains("Interruption/invalidation: Android rejected a requested audio route"));
+        assertTrue(report.contains("Manual listening result: Not recorded"));
+    }
 }

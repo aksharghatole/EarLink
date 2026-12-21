@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
     private String feature(int n){return n==BluetoothStatusCodes.FEATURE_SUPPORTED?"supported":n==BluetoothStatusCodes.FEATURE_NOT_SUPPORTED?"not supported":"unknown (code "+n+")";}
     private void updateStartAvailability(){
         int selected=0;for(CheckBox box:boxes.values())if(box.isChecked())selected++;
-        start.setEnabled(!running&&permitted()&&selected>=2);
+        start.setEnabled(!running&&RouteVerification.canStart(permitted(),selected));
     }
     private void scan(){
         if(running)return;
@@ -104,9 +104,12 @@ public class MainActivity extends Activity {
     private short[] tone(){short[] a=new short[RATE*2];for(int i=0;i<a.length;i++){double t=i/(double)RATE;double p=t%1.0;double env=p<.04?p/.04:p<.45?1:p<.49?(.49-p)/.04:0;a[i]=(short)(32767*.08*env*Math.sin(2*Math.PI*440*t));}return a;}
     private void startTest(){
         if(running)return;
-        if(!permitted()){stopTest("Bluetooth permission required; allow access before testing");return;}
         List<AudioDeviceInfo> targets=new ArrayList<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())targets.add(outputs.get(e.getKey()));
-        if(targets.size()<2){status.setText("Select at least two different outputs.");return;}
+        if(!RouteVerification.canStart(permitted(),targets.size())){
+            status.setText(permitted()?"Select at least two different outputs.":"Bluetooth permission required; allow access before testing");
+            updateStartAvailability();
+            return;
+        }
         history.setLength(0);diagnostics=new TrialDiagnostics(targets.size());begun=SystemClock.elapsedRealtime();updateReport();eligible=false;routeVerification=new RouteVerification(targets.size());confirm.setEnabled(false);deny.setEnabled(false);lastRoutes="";
         short[] pcm=tone();log("Requested outputs: "+targets.size());
         try{
