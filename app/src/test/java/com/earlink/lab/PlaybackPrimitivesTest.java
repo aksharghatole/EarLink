@@ -83,7 +83,7 @@ public class PlaybackPrimitivesTest {
 
         assertEquals(2, buffer.write(input, 6, 2));
         assertEquals(6, buffer.size());
-        assertEquals(6, buffer.read(output, 0, output.length));
+        assertEquals(4, buffer.read(output, 0, output.length));
         assertEquals(5, output[0]);
         assertEquals(6, output[1]);
         assertEquals(7, output[2]);
@@ -95,6 +95,7 @@ public class PlaybackPrimitivesTest {
     public void pcmBufferRejectsInvalidCapacityAndRanges() {
         try {
             new PcmBuffer(3);
+            throw new AssertionError("Expected odd capacity to fail");
         } catch (IllegalArgumentException expected) {
             // Odd capacities could split 16-bit samples.
         }
