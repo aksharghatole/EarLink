@@ -179,6 +179,16 @@ public class PlaybackPrimitivesTest {
     }
 
     @Test
+    public void pcmFanOutRejectsOutputCountsAboveTheMemoryBound() {
+        try {
+            new PcmFanOut(PcmFanOut.MAX_OUTPUTS + 1, 8);
+            throw new AssertionError("Expected too many outputs to fail");
+        } catch (IllegalArgumentException expected) {
+            // Output count is capped so total queue memory has a hard ceiling.
+        }
+    }
+
+    @Test
     public void pcmFanOutRequiresAtLeastTwoOutputs() {
         try {
             new PcmFanOut(1, 8);
