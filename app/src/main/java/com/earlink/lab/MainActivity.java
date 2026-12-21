@@ -26,10 +26,15 @@ public class MainActivity extends Activity {
     private Button start, stop, refresh, confirm, deny;
     private boolean running, eligible;
     private RouteVerification routeVerification;
+    private final PlaybackEligibility playbackEligibility = new PlaybackEligibility();
     private TrialDiagnostics diagnostics;
     private long begun;
     private String lastRoutes = "";
     private static final int RATE=48000, SECONDS=15;
+    private final AudioDeviceCallback deviceCallback = new AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) { handleAudioDeviceChange(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) { handleAudioDeviceChange(); }
+    };
     private static class Trial {
         final AudioDeviceInfo target; final AudioTrack track; final boolean accepted;
         Trial(AudioDeviceInfo d, AudioTrack t, boolean a) { target=d;track=t;accepted=a; }
@@ -41,6 +46,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);audio=getSystemService(AudioManager.class);
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(20),dp(26),dp(20),dp(32));root.setBackgroundColor(Color.rgb(17,24,39));scroll.addView(root);setContentView(scroll);
+        audio.registerAudioDeviceCallback(deviceCallback,handler);
         label("EARLINK / LAB",13);label("Direct audio sharing",28);
         label("Pair your headphones in Android settings. Select at least two media outputs and run a quiet 15-second test. Keep system media volume low. No microphone or internet access.",15);
         capabilities=label("",14);
@@ -60,15 +66,18 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=31&&!permitted())requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},7);
     }
     private boolean permitted(){return Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
-    @Override protected void onResume(){super.onResume();scan();}
-    @Override public void onRequestPermissionsResult(int request,String[] p,int[] results){super.onRequestPermissionsResult(request,p,results);scan();}
+    @Override protected void onResume(){super.onResume();if(!permitted())stopTest("Bluetooth permission unavailable; playback eligibility cleared");scan();}
+    @Override public void onRequestPermissionsResult(int request,String[] p,int[] results){super.onRequestPermissionsResult(request,p,results);if(!permitted())stopTest("Bluetooth permission unavailable; playback eligibility cleared");scan();}
     private void updateReport(){report.setText((diagnostics==null?"No trial started":diagnostics.render())+"\n\n"+history);}
     private void log(String s){history.append(s).append('\n');updateReport();}
     private boolean mediaBluetooth(AudioDeviceInfo d){int t=d.getType();return t==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||(Build.VERSION.SDK_INT>=31&&(t==AudioDeviceInfo.TYPE_BLE_HEADSET||t==AudioDeviceInfo.TYPE_BLE_SPEAKER));}
     private String desc(AudioDeviceInfo d){return DiagnosticFormatter.describeOutput(d!=null,d==null?-1:d.getType());}
     private String feature(int n){return n==BluetoothStatusCodes.FEATURE_SUPPORTED?"supported":n==BluetoothStatusCodes.FEATURE_NOT_SUPPORTED?"not supported":"unknown (code "+n+")";}
+    private int selectedOutputCount(){int selected=0;for(CheckBox box:boxes.values())if(box.isChecked())selected++;return selected;}
+    private boolean canStartLocalPlayback(){return playbackEligibility.canPlay(permitted(),selectedOutputCount());}
+    private void handleAudioDeviceChange(){if(routeVerification!=null||canStartLocalPlayback())stopTest("Audio outputs changed; repeat the tone test and listening confirmation");}
     private void updateStartAvailability(){
-        int selected=0;for(CheckBox box:boxes.values())if(box.isChecked())selected++;
+        int selected=selectedOutputCount();
         start.setEnabled(!running&&RouteVerification.canStart(permitted(),selected));
     }
     private void scan(){
@@ -95,7 +104,7 @@ public class MainActivity extends Activity {
             }
         }catch(RuntimeException e){c.append("Bluetooth query failed: ").append(e.getClass().getSimpleName()).append('\n');}
         for(AudioDeviceInfo d:audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))if(mediaBluetooth(d)){
-            outputs.put(d.getId(),d);CheckBox b=new CheckBox(this);b.setText(desc(d));b.setTextColor(Color.WHITE);b.setChecked(selected.contains(d.getId()));b.setOnCheckedChangeListener((button,checked)->{if(!running&&routeVerification!=null)stopTest("Selected outputs changed; run the tone test again before recording a result");updateStartAvailability();});boxes.put(d.getId(),b);deviceList.addView(b);
+            outputs.put(d.getId(),d);CheckBox b=new CheckBox(this);b.setText(desc(d));b.setTextColor(Color.WHITE);b.setChecked(selected.contains(d.getId()));b.setOnCheckedChangeListener((button,checked)->{if(!running&&(routeVerification!=null||canStartLocalPlayback()))stopTest("Selected outputs changed; repeat the tone test and listening confirmation");updateStartAvailability();});boxes.put(d.getId(),b);deviceList.addView(b);
         }
         c.append("Exposed Bluetooth media outputs: ").append(outputs.size());capabilities.setText(c.toString());
         if(outputs.size()<2){TextView v=new TextView(this);v.setText("Android exposes fewer than two media outputs. Pair/connect a second headset and refresh. This may indicate a platform limit.");v.setTextColor(Color.LTGRAY);deviceList.addView(v);}
@@ -110,7 +119,7 @@ public class MainActivity extends Activity {
             updateStartAvailability();
             return;
         }
-        history.setLength(0);diagnostics=new TrialDiagnostics(targets.size());begun=SystemClock.elapsedRealtime();updateReport();eligible=false;routeVerification=new RouteVerification(targets.size());confirm.setEnabled(false);deny.setEnabled(false);lastRoutes="";
+        history.setLength(0);diagnostics=new TrialDiagnostics(targets.size());begun=SystemClock.elapsedRealtime();updateReport();eligible=false;playbackEligibility.beginTrial();routeVerification=new RouteVerification(targets.size());confirm.setEnabled(false);deny.setEnabled(false);lastRoutes="";
         short[] pcm=tone();log("Requested outputs: "+targets.size());
         try{
             for(AudioDeviceInfo target:targets){
@@ -153,9 +162,10 @@ public class MainActivity extends Activity {
         for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked()&&!connected.contains(e.getKey()))return false;
         return true;
     }
-    private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;if(!selectedOutputsStillConnected()){stopTest("Selected output disconnected; refresh and repeat the test");scan();return;}diagnostics.recordListening(yes);log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));stopTest("Listening result recorded");}
-    private void completeTest(){handler.removeCallbacks(poll);running=false;for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
-    private void stopTest(String reason){handler.removeCallbacks(poll);running=false;eligible=false;confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(routeVerification!=null){routeVerification.invalidate();routeVerification=null;diagnostics.close(reason,Math.max(0,SystemClock.elapsedRealtime()-begun));log("Trial closed: "+reason);}if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
-    @Override protected void onPause(){if(running||routeVerification!=null)stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
-    @Override protected void onDestroy(){stopTest("Closed");super.onDestroy();}
+    private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;if(!selectedOutputsStillConnected()){stopTest("Selected output disconnected; refresh and repeat the test");scan();return;}diagnostics.recordListening(yes);playbackEligibility.confirmListening(yes);log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));boolean ready=canStartLocalPlayback();stopTest("Listening result recorded",false);if(ready)status.setText("Session verified. Local file playback is not yet available in this build.");}
+    private void completeTest(){handler.removeCallbacks(poll);running=false;playbackEligibility.completeTrial(eligible);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
+    private void stopTest(String reason){stopTest(reason,true);}
+    private void stopTest(String reason,boolean invalidatePlaybackEligibility){handler.removeCallbacks(poll);running=false;eligible=false;if(invalidatePlaybackEligibility)playbackEligibility.invalidate();confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(routeVerification!=null){routeVerification.invalidate();routeVerification=null;diagnostics.close(reason,Math.max(0,SystemClock.elapsedRealtime()-begun));log("Trial closed: "+reason);}if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
+    @Override protected void onPause(){if(running||routeVerification!=null||canStartLocalPlayback())stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
+    @Override protected void onDestroy(){stopTest("Closed");audio.unregisterAudioDeviceCallback(deviceCallback);super.onDestroy();}
 }
