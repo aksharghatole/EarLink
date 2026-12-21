@@ -33,6 +33,7 @@ final class PlaybackEligibility {
     boolean canPlay(boolean permissionGranted, int selectedOutputCount) {
         return state == State.CONFIRMED
                 && permissionGranted
-                && selectedOutputCount >= 2;
+                && selectedOutputCount >= 2
+                && selectedOutputCount <= RouteVerification.MAX_OUTPUTS;
     }
 }
