@@ -1,5 +1,7 @@
 package com.earlink.lab;
 
+import android.media.AudioFormat;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -256,6 +258,36 @@ public class PlaybackPrimitivesTest {
             throw new AssertionError("Expected invalid destination range to fail");
         } catch (IndexOutOfBoundsException expected) {
             // The destination range must be validated before reading queued PCM.
+        }
+    }
+
+    @Test
+    public void pcmFormatAcceptsBoundedMonoAndStereoAndAlignsChunks() {
+        PcmFormat mono = new PcmFormat(48_000, 1, AudioFormat.ENCODING_PCM_16BIT);
+        PcmFormat stereo = new PcmFormat(44_100, 2, AudioFormat.ENCODING_PCM_16BIT);
+        assertEquals(2, mono.frameBytes);
+        assertEquals(4, stereo.frameBytes);
+        assertEquals(PcmFormat.MAX_CHUNK_BYTES, mono.alignedChunkBytes(40_000));
+        assertEquals(32_768, stereo.alignedChunkBytes(32_771));
+        assertEquals(8, stereo.alignedChunkBytes(11));
+        assertEquals(0, stereo.alignedChunkBytes(3));
+    }
+
+    @Test
+    public void pcmFormatRejectsUnsupportedRatesChannelsAndEncoding() {
+        assertPcmFormatRejected(7_999, 1, AudioFormat.ENCODING_PCM_16BIT);
+        assertPcmFormatRejected(192_001, 1, AudioFormat.ENCODING_PCM_16BIT);
+        assertPcmFormatRejected(48_000, 0, AudioFormat.ENCODING_PCM_16BIT);
+        assertPcmFormatRejected(48_000, 3, AudioFormat.ENCODING_PCM_16BIT);
+        assertPcmFormatRejected(48_000, 2, AudioFormat.ENCODING_PCM_FLOAT);
+    }
+
+    private static void assertPcmFormatRejected(int rate, int channels, int encoding) {
+        try {
+            new PcmFormat(rate, channels, encoding);
+            throw new AssertionError("Expected unsupported PCM format to fail");
+        } catch (IllegalArgumentException expected) {
+            // Unsupported decoder output must fail before it reaches AudioTrack.
         }
     }
 
