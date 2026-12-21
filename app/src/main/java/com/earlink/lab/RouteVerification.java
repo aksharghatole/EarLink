@@ -6,6 +6,7 @@ package com.earlink.lab;
  */
 final class RouteVerification {
     static final long SETTLE_MILLIS = 2000L;
+    static final int MAX_OUTPUTS = 4;
     private final int requestedRouteCount;
     private boolean matchedThroughout = true;
     private boolean observed;
@@ -16,7 +17,7 @@ final class RouteVerification {
     }
 
     static boolean canStart(boolean permissionGranted, int requestedRouteCount) {
-        return permissionGranted && requestedRouteCount >= 2;
+        return permissionGranted && requestedRouteCount >= 2 && requestedRouteCount <= MAX_OUTPUTS;
     }
 
     static boolean routeMatches(boolean preferenceAccepted, int requestedId, Integer observedId) {
@@ -33,6 +34,7 @@ final class RouteVerification {
         return !invalidated
                 && trialFinished
                 && requestedRouteCount >= 2
+                && requestedRouteCount <= MAX_OUTPUTS
                 && observed
                 && matchedThroughout
                 && finalPollMatches;
