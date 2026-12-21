@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     }
     private void scan(){
         if(running)return;
-        if(routeVerification!=null)stopTest("Route list refreshed; run the tone test again before confirmation");
+        if(routeVerification!=null||canStartLocalPlayback())stopTest("Route list refreshed; repeat the tone test and listening confirmation");
         Set<Integer> selected=new HashSet<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())selected.add(e.getKey());
         outputs.clear();boxes.clear();deviceList.removeAllViews();
         StringBuilder c=new StringBuilder(Build.MANUFACTURER+" "+Build.MODEL+" • Android "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\n");
