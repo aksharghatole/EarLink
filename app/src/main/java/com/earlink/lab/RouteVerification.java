@@ -15,6 +15,10 @@ final class RouteVerification {
         this.requestedRouteCount = requestedRouteCount;
     }
 
+    static boolean canStart(boolean permissionGranted, int requestedRouteCount) {
+        return permissionGranted && requestedRouteCount >= 2;
+    }
+
     static boolean routeMatches(boolean preferenceAccepted, int requestedId, Integer observedId) {
         return preferenceAccepted && observedId != null && observedId == requestedId;
     }
