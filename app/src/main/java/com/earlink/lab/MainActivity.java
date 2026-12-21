@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
     private void updateReport(){report.setText((diagnostics==null?"No trial started":diagnostics.render())+"\n\n"+history);}
     private void log(String s){history.append(s).append('\n');updateReport();}
     private boolean mediaBluetooth(AudioDeviceInfo d){int t=d.getType();return t==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||(Build.VERSION.SDK_INT>=31&&(t==AudioDeviceInfo.TYPE_BLE_HEADSET||t==AudioDeviceInfo.TYPE_BLE_SPEAKER));}
-    private String desc(AudioDeviceInfo d){return d==null?"unknown/not routed":d.getProductName()+" [id="+d.getId()+", type="+d.getType()+"]";}
+    private String desc(AudioDeviceInfo d){return d==null?"not routed":"Bluetooth media output (type="+d.getType()+")";}
     private String feature(int n){return n==BluetoothStatusCodes.FEATURE_SUPPORTED?"supported":n==BluetoothStatusCodes.FEATURE_NOT_SUPPORTED?"not supported":"unknown (code "+n+")";}
     private void updateStartAvailability(){
         int selected=0;for(CheckBox box:boxes.values())if(box.isChecked())selected++;
@@ -134,7 +134,7 @@ public class MainActivity extends Activity {
         if(!permitted()){stopTest("Bluetooth permission lost; tracks released");return;}
         if(!selectedOutputsStillConnected()){stopTest("Selected output disconnected; tracks released");return;}
         long elapsed=SystemClock.elapsedRealtime()-begun;StringBuilder s=new StringBuilder();Set<Integer> actual=new HashSet<>();int matchedCount=0;
-        try{for(Trial tr:trials){AudioDeviceInfo routed=tr.track.getRoutedDevice();s.append("Requested ").append(tr.target.getId()).append(" -> ").append(desc(routed)).append('\n');if(routed!=null)actual.add(routed.getId());if(RouteVerification.routeMatches(tr.accepted,tr.target.getId(),routed==null?null:routed.getId()))matchedCount++;}}
+        try{int outputIndex=0;for(Trial tr:trials){AudioDeviceInfo routed=tr.track.getRoutedDevice();s.append("Output ").append(++outputIndex).append(" -> ").append(desc(routed)).append('\n');if(routed!=null)actual.add(routed.getId());if(RouteVerification.routeMatches(tr.accepted,tr.target.getId(),routed==null?null:routed.getId()))matchedCount++;}}
         catch(RuntimeException e){log("Route query failed: "+e);stopTest("Routing query failed");return;}
         String routes=s.toString();if(!routes.equals(lastRoutes)){log("At "+elapsed+" ms:\n"+routes);lastRoutes=routes;}
         boolean verified=matchedCount==trials.size()&&actual.size()==trials.size()&&trials.size()>=2;
