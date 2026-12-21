@@ -99,6 +99,12 @@ public class PlaybackPrimitivesTest {
         } catch (IllegalArgumentException expected) {
             // Odd capacities could split 16-bit samples.
         }
+        try {
+            new PcmBuffer(PcmBuffer.MAX_CAPACITY_BYTES + 2);
+            throw new AssertionError("Expected oversized capacity to fail");
+        } catch (IllegalArgumentException expected) {
+            // The queue must enforce a hard per-output memory ceiling.
+        }
         PcmBuffer buffer = new PcmBuffer(4);
         try {
             buffer.write(new byte[2], 1, 2);
