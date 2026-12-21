@@ -7,6 +7,15 @@ import org.junit.Test;
 
 public class RouteVerificationTest {
     @Test
+    public void startRequiresPermissionAndAtLeastTwoDistinctRequestedOutputs() {
+        assertFalse(RouteVerification.canStart(false, 2));
+        assertFalse(RouteVerification.canStart(true, 0));
+        assertFalse(RouteVerification.canStart(true, 1));
+        assertTrue(RouteVerification.canStart(true, 2));
+        assertTrue(RouteVerification.canStart(true, 3));
+    }
+
+    @Test
     public void rejectedPreferenceCannotVerifyEvenWhenObservedIdMatches() {
         assertFalse(RouteVerification.routeMatches(false, 7, 7));
         assertFalse(RouteVerification.routeMatches(true, 7, null));
