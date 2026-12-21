@@ -100,6 +100,12 @@ public class PlaybackPrimitivesTest {
         } catch (IllegalArgumentException expected) {
             // Odd capacities could split 16-bit samples.
         }
+        try {
+            new PcmBuffer(PcmBuffer.MAX_CAPACITY_BYTES + 2);
+            throw new AssertionError("Expected oversized capacity to fail");
+        } catch (IllegalArgumentException expected) {
+            // The queue must enforce a hard per-output memory ceiling.
+        }
         PcmBuffer buffer = new PcmBuffer(4);
         try {
             buffer.write(new byte[2], 1, 2);
@@ -123,4 +129,135 @@ public class PlaybackPrimitivesTest {
         assertEquals(0, buffer.size());
         assertEquals(8, buffer.remainingCapacity());
     }
+    @Test
+    public void pcmFanOutDeliversIdenticalOrderedFramesToEveryOutput() {
+        PcmFanOut fanOut = new PcmFanOut(2, 8);
+        byte[] first = {1, 2, 3, 4};
+        byte[] second = {5, 6, 7, 8};
+        assertTrue(fanOut.offer(first, 0, first.length));
+        assertTrue(fanOut.offer(second, 0, second.length));
+        byte[] left = new byte[8];
+        byte[] right = new byte[8];
+        assertEquals(8, fanOut.read(0, left, 0, left.length));
+        assertEquals(8, fanOut.read(1, right, 0, right.length));
+        assertEquals(1, left[0]);
+        assertEquals(8, left[7]);
+        assertEquals(1, right[0]);
+        assertEquals(8, right[7]);
+    }
+
+    @Test
+    public void slowOutputAppliesBackpressureWithoutPartialFanOut() {
+        PcmFanOut fanOut = new PcmFanOut(2, 4);
+        byte[] first = {1, 2, 3, 4};
+        byte[] next = {5, 6};
+        assertTrue(fanOut.offer(first, 0, first.length));
+        assertEquals(4, fanOut.read(0, new byte[4], 0, 4));
+        assertFalse(fanOut.offer(next, 0, next.length));
+        assertEquals(0, fanOut.queuedBytes(0));
+        assertEquals(4, fanOut.queuedBytes(1));
+        assertEquals(4, fanOut.read(1, new byte[4], 0, 4));
+        assertTrue(fanOut.offer(next, 0, next.length));
+        assertEquals(2, fanOut.queuedBytes(0));
+        assertEquals(2, fanOut.queuedBytes(1));
+    }
+
+    @Test
+    public void pcmFanOutRejectsOddChunksAndClearsOnClose() {
+        PcmFanOut fanOut = new PcmFanOut(2, 8);
+        try {
+            fanOut.offer(new byte[] {1, 2, 3}, 0, 3);
+            throw new AssertionError("Expected odd PCM chunk to fail");
+        } catch (IllegalArgumentException expected) {
+            // A chunk must contain whole 16-bit samples.
+        }
+        assertTrue(fanOut.offer(new byte[] {1, 2, 3, 4}, 0, 4));
+        fanOut.close();
+        assertTrue(fanOut.isClosed());
+        assertEquals(0, fanOut.queuedBytes(0));
+        assertEquals(0, fanOut.queuedBytes(1));
+        assertFalse(fanOut.offer(new byte[] {5, 6}, 0, 2));
+    }
+
+    @Test
+    public void pcmFanOutRejectsOutputCountsAboveTheMemoryBound() {
+        try {
+            new PcmFanOut(PcmFanOut.MAX_OUTPUTS + 1, 8);
+            throw new AssertionError("Expected too many outputs to fail");
+        } catch (IllegalArgumentException expected) {
+            // Output count is capped so total queue memory has a hard ceiling.
+        }
+    }
+
+    @Test
+    public void pcmFanOutRequiresAtLeastTwoOutputs() {
+        try {
+            new PcmFanOut(1, 8);
+            throw new AssertionError("Expected single-output fan-out to fail");
+        } catch (IllegalArgumentException expected) {
+            // This primitive is specifically for multi-output playback.
+        }
+    }
+
+
+    @Test
+    public void fanOutPreservesOrderAcrossRingWrapAndUnevenConsumerReads() {
+        PcmFanOut fanOut = new PcmFanOut(2, 6);
+        byte[] first = {1, 2, 3, 4};
+        byte[] second = {5, 6, 7, 8};
+
+        assertTrue(fanOut.offer(first, 0, first.length));
+        byte[] partial = new byte[2];
+        assertEquals(2, fanOut.read(0, partial, 0, partial.length));
+        assertEquals(1, partial[0]);
+        assertEquals(2, partial[1]);
+
+        // The slower output is full, so neither consumer receives this chunk.
+        assertFalse(fanOut.offer(second, 0, second.length));
+        assertEquals(2, fanOut.queuedBytes(0));
+        assertEquals(4, fanOut.queuedBytes(1));
+
+        assertEquals(2, fanOut.read(1, partial, 0, partial.length));
+        assertTrue(fanOut.offer(second, 0, second.length));
+
+        byte[] left = new byte[6];
+        byte[] right = new byte[6];
+        assertEquals(6, fanOut.read(0, left, 0, left.length));
+        assertEquals(6, fanOut.read(1, right, 0, right.length));
+        for (int i = 0; i < 6; i++) {
+            assertEquals(i + 3, left[i]);
+            assertEquals(i + 3, right[i]);
+        }
+    }
+
+    @Test
+    public void fanOutAggregateQueueMemoryCannotExceedTwoMiB() {
+        PcmFanOut fanOut = new PcmFanOut(
+                PcmFanOut.MAX_OUTPUTS, PcmBuffer.MAX_CAPACITY_BYTES);
+        assertEquals(4, fanOut.outputCount());
+        assertEquals(512 * 1024, fanOut.capacityBytesPerOutput());
+        assertTrue(fanOut.offer(new byte[512 * 1024], 0, 512 * 1024));
+        for (int i = 0; i < fanOut.outputCount(); i++) {
+            assertEquals(512 * 1024, fanOut.queuedBytes(i));
+        }
+        assertFalse(fanOut.offer(new byte[2], 0, 2));
+    }
+
+    @Test
+    public void fanOutRejectsInvalidOutputIndexesAndRanges() {
+        PcmFanOut fanOut = new PcmFanOut(2, 8);
+        try {
+            fanOut.read(2, new byte[2], 0, 2);
+            throw new AssertionError("Expected invalid output index to fail");
+        } catch (IndexOutOfBoundsException expected) {
+            // Output indexes are zero-based and bounded by the selected count.
+        }
+        try {
+            fanOut.read(0, new byte[2], 1, 2);
+            throw new AssertionError("Expected invalid destination range to fail");
+        } catch (IndexOutOfBoundsException expected) {
+            // The destination range must be validated before reading queued PCM.
+        }
+    }
+
 }

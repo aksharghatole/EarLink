@@ -7,14 +7,16 @@ package com.earlink.lab;
  * playback worker. The class never grows its backing array after construction.
  */
 final class PcmBuffer {
+    // Keep worst-case PCM buffering predictable even when callers misconfigure it.
+    static final int MAX_CAPACITY_BYTES = 512 * 1024;
     private final byte[] data;
     private int readPosition;
     private int writePosition;
     private int size;
 
     PcmBuffer(int capacityBytes) {
-        if (capacityBytes <= 0 || (capacityBytes & 1) != 0) {
-            throw new IllegalArgumentException("PCM capacity must be a positive even byte count");
+        if (capacityBytes <= 0 || (capacityBytes & 1) != 0 || capacityBytes > MAX_CAPACITY_BYTES) {
+            throw new IllegalArgumentException("PCM capacity must be even and between 2 bytes and 512 KiB");
         }
         data = new byte[capacityBytes];
     }
