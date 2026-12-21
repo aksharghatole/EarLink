@@ -8,12 +8,13 @@ package com.earlink.lab;
  * letting faster outputs advance through different source positions.
  */
 final class PcmFanOut {
+    static final int MAX_OUTPUTS = 4;
     private final PcmBuffer[] outputs;
     private boolean closed;
 
     PcmFanOut(int outputCount, int capacityBytesPerOutput) {
-        if (outputCount < 2) {
-            throw new IllegalArgumentException("At least two outputs are required");
+        if (outputCount < 2 || outputCount > MAX_OUTPUTS) {
+            throw new IllegalArgumentException("Output count must be between two and four");
         }
         outputs = new PcmBuffer[outputCount];
         for (int i = 0; i < outputCount; i++) {
