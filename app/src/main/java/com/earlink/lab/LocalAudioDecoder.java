@@ -89,17 +89,17 @@ final class LocalAudioDecoder {
                         ByteBuffer input = codec.getInputBuffer(inputIndex);
                         if (input == null) throw new IOException("Decoder input buffer unavailable");
                         input.clear();
-                        int sampleSize = extractor.readSampleData(input, 0);
-                        if (sampleSize < 0) {
+                        long declaredSampleSize = extractor.getSampleSize();
+                        if (declaredSampleSize < 0) {
                             codec.queueInputBuffer(inputIndex, 0, 0, 0,
                                     MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone = true;
                         } else {
-                            if ((extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
-                                throw new IOException("Encrypted audio is not supported");
-                            }
-                            if (sampleSize > input.capacity() || sampleSize > MAX_INPUT_BYTES) {
-                                throw new IOException("Compressed audio sample exceeds the decoder input bound");
+                            validateCompressedSample(
+                                    declaredSampleSize, extractor.getSampleFlags(), input.capacity());
+                            int sampleSize = extractor.readSampleData(input, 0);
+                            if (sampleSize != declaredSampleSize) {
+                                throw new IOException("Compressed audio sample size changed while reading");
                             }
                             long presentationTimeUs = extractor.getSampleTime();
                             codec.queueInputBuffer(inputIndex, 0, sampleSize,
@@ -137,6 +137,16 @@ final class LocalAudioDecoder {
             if (descriptor != null) {
                 try { descriptor.close(); } catch (IOException ignored) { }
             }
+        }
+    }
+
+    static void validateCompressedSample(long sampleSize, int flags, int inputCapacity)
+            throws IOException {
+        if ((flags & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+            throw new IOException("Encrypted audio is not supported");
+        }
+        if (sampleSize <= 0 || sampleSize > inputCapacity || sampleSize > MAX_INPUT_BYTES) {
+            throw new IOException("Compressed audio sample exceeds the decoder input bound");
         }
     }
 
