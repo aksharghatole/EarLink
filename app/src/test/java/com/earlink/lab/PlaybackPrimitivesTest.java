@@ -288,4 +288,56 @@ public class PlaybackPrimitivesTest {
         assertEquals(0, buffer.size());
     }
 
+
+    @Test
+    public void stereoBufferNeverSplitsFourByteFrames() {
+        PcmBuffer buffer = new PcmBuffer(8, 4);
+        byte[] input = {1, 2, 3, 4, 5, 6, 7, 8};
+        assertEquals(4, buffer.write(input, 0, 6));
+        assertEquals(4, buffer.size());
+
+        byte[] output = new byte[8];
+        assertEquals(0, buffer.read(output, 0, 2));
+        assertEquals(4, buffer.read(output, 0, 6));
+        assertEquals(1, output[0]);
+        assertEquals(4, output[3]);
+        assertEquals(4, buffer.write(input, 4, 4));
+        assertEquals(4, buffer.read(output, 0, 8));
+        assertEquals(5, output[0]);
+        assertEquals(8, output[3]);
+    }
+
+    @Test
+    public void stereoFanOutRejectsPartialFramesAndKeepsConsumersAligned() {
+        PcmFanOut fanOut = new PcmFanOut(2, 8, 4);
+        byte[] chunk = {1, 2, 3, 4, 5, 6, 7, 8};
+        try {
+            fanOut.offer(chunk, 0, 2);
+            throw new AssertionError("Expected incomplete stereo frame rejection");
+        } catch (IllegalArgumentException expected) {
+            // A stereo frame contains both 16-bit channel samples.
+        }
+        assertTrue(fanOut.offer(chunk, 0, chunk.length));
+        byte[] left = new byte[8];
+        byte[] right = new byte[8];
+        assertEquals(4, fanOut.read(0, left, 0, 6));
+        assertEquals(0, fanOut.read(1, right, 0, 2));
+        assertEquals(8, fanOut.read(1, right, 0, 8));
+        assertEquals(4, fanOut.read(0, left, 4, 4));
+        for (int i = 0; i < 8; i++) {
+            assertEquals(chunk[i], right[i]);
+        }
+        assertEquals(5, left[4]);
+        assertEquals(8, left[7]);
+    }
+
+    @Test
+    public void stereoBufferRejectsCapacityThatCannotHoldWholeFrames() {
+        try {
+            new PcmBuffer(6, 4);
+            throw new AssertionError("Expected incomplete-frame capacity rejection");
+        } catch (IllegalArgumentException expected) {
+            // Queue capacity must be a whole number of PCM frames.
+        }
+    }
 }
