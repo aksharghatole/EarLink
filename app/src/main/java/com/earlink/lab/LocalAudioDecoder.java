@@ -110,6 +110,7 @@ final class LocalAudioDecoder {
                             if (pcmFormat == null) pcmFormat = readPcmFormat(codec.getOutputFormat());
                             ByteBuffer output = codec.getOutputBuffer(outputIndex);
                             if (output == null) throw new IOException("Decoder output buffer unavailable");
+                            validateOutputRange(info.offset, info.size, output.capacity());
                             output.position(info.offset);
                             output.limit(info.offset + info.size);
                             drainOutput(output, pcmFormat);
@@ -135,6 +136,13 @@ final class LocalAudioDecoder {
         }
     }
 
+    static void validateOutputRange(int offset, int size, int capacity) throws IOException {
+        if (offset < 0 || size < 0 || capacity < 0
+                || offset > capacity || size > capacity - offset) {
+            throw new IOException("Decoder returned an invalid output buffer range");
+        }
+    }
+
     static void validateCompressedSample(long sampleSize, int flags, int inputCapacity)
             throws IOException {
         if ((flags & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
@@ -153,7 +161,7 @@ final class LocalAudioDecoder {
                     ? format.getInteger(MediaFormat.KEY_PCM_ENCODING)
                     : AudioFormat.ENCODING_PCM_16BIT;
             return new PcmFormat(rate, channels, encoding);
-        } catch (IllegalArgumentException | ClassCastException e) {
+        } catch (RuntimeException e) {
             throw new IOException("Decoded PCM format is unsupported", e);
         }
     }
