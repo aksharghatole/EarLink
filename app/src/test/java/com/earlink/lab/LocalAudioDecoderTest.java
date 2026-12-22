@@ -23,6 +23,35 @@ public class LocalAudioDecoderTest {
     }
 
     @Test
+    public void pcmChunkAlignmentHoldsAcrossAvailableByteBoundaries() {
+        for (int channels = 1; channels <= 2; channels++) {
+            PcmFormat format = new PcmFormat(
+                    48_000, channels, AudioFormat.ENCODING_PCM_16BIT);
+            for (int available = 0; available <= PcmFormat.MAX_CHUNK_BYTES * 2 + 7;
+                    available++) {
+                int chunk = format.alignedChunkBytes(available);
+                assertTrue(chunk >= 0);
+                assertTrue(chunk <= PcmFormat.MAX_CHUNK_BYTES);
+                assertTrue(chunk <= available);
+                assertEquals(0, chunk % format.frameBytes);
+                assertTrue(available - chunk < format.frameBytes
+                        || chunk == PcmFormat.MAX_CHUNK_BYTES);
+            }
+        }
+    }
+
+    @Test
+    public void pcmFormatRejectsNegativeAvailableByteCount() {
+        PcmFormat stereo = new PcmFormat(48_000, 2, AudioFormat.ENCODING_PCM_16BIT);
+        try {
+            stereo.alignedChunkBytes(-1);
+            throw new AssertionError("Expected negative PCM length rejection");
+        } catch (IllegalArgumentException expected) {
+            // Negative decoder output lengths must fail closed.
+        }
+    }
+
+    @Test
     public void pcmFormatRejectsUnsupportedRatesChannelsAndEncoding() {
         assertPcmFormatRejected(7_999, 1, AudioFormat.ENCODING_PCM_16BIT);
         assertPcmFormatRejected(192_001, 1, AudioFormat.ENCODING_PCM_16BIT);
