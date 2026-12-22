@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -200,6 +201,10 @@ final class LocalPlaybackSession {
             byte[] chunk = new byte[WORKER_READ_BYTES];
             try {
                 while (!stopped.get()) {
+                    AudioDeviceInfo routed = track.getRoutedDevice();
+                    if (routed == null || routed.getId() != targets.get(index).getId()) {
+                        throw new IOException("An output route changed during playback");
+                    }
                     int count = queues.read(index, chunk, 0, chunk.length);
                     if (count == 0) {
                         if (decodingFinished) break;
@@ -252,6 +257,7 @@ final class LocalPlaybackSession {
 
     void stop() {
         if (!stopped.compareAndSet(false, true)) return;
+        failure.compareAndSet(null, new CancellationException("Playback stopped"));
         LocalAudioDecoder activeDecoder = decoder;
         if (activeDecoder != null) activeDecoder.cancel();
         PcmFanOut queues = fanOut;
