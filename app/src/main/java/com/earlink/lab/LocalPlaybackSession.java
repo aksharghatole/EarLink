@@ -3,7 +3,6 @@ package com.earlink.lab;
 import android.content.ContentResolver;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
-import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.AudioDeviceInfo;
 import android.net.Uri;
@@ -154,7 +153,14 @@ final class LocalPlaybackSession {
                 track.setVolume(0.15f);
                 tracks.add(track);
             }
-            for (AudioTrack track : tracks) track.play();
+            byte[] routePrime = new byte[format.frameBytes * (format.sampleRate / 50)];
+            for (int i = 0; i < tracks.size(); i++) {
+                AudioTrack track = tracks.get(i);
+                int primed = track.write(routePrime, 0, routePrime.length, AudioTrack.WRITE_BLOCKING);
+                if (primed != routePrime.length) throw new IOException("Could not prime an output route");
+                framesWritten.addAndGet(i, primed / format.frameBytes);
+                track.play();
+            }
             verifyRoutes();
             fanOut = queues;
             for (int i = 0; i < tracks.size(); i++) startOutputWorker(i, tracks.get(i), queues, format.frameBytes);
