@@ -260,4 +260,32 @@ public class PlaybackPrimitivesTest {
         }
     }
 
+
+    @Test
+    public void pcmBufferPartialReadsAndWritesNeverSplitSixteenBitFrames() {
+        PcmBuffer buffer = new PcmBuffer(6);
+        byte[] input = {10, 11, 12, 13, 14, 15};
+        assertEquals(2, buffer.write(input, 0, 3));
+        assertEquals(2, buffer.size());
+
+        byte[] output = new byte[6];
+        assertEquals(0, buffer.read(output, 0, 1));
+        assertEquals(2, buffer.size());
+        assertEquals(2, buffer.read(output, 0, 3));
+        assertEquals(10, output[0]);
+        assertEquals(11, output[1]);
+        assertEquals(0, buffer.size());
+
+        assertEquals(4, buffer.write(input, 2, 4));
+        assertEquals(4, buffer.size());
+        assertEquals(2, buffer.read(output, 0, 3));
+        assertEquals(12, output[0]);
+        assertEquals(13, output[1]);
+        assertEquals(2, buffer.size());
+        assertEquals(2, buffer.read(output, 0, 6));
+        assertEquals(14, output[0]);
+        assertEquals(15, output[1]);
+        assertEquals(0, buffer.size());
+    }
+
 }
