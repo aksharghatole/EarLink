@@ -12,7 +12,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -35,6 +38,8 @@ final class LocalPlaybackSession {
     private final Listener listener;
     private final AtomicBoolean stopped = new AtomicBoolean();
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
+    private final CountDownLatch workersDone;
+    private final AtomicLongArray framesWritten;
     private final List<AudioTrack> tracks = new ArrayList<>();
     private volatile PcmFanOut fanOut;
     private volatile LocalAudioDecoder decoder;
@@ -53,6 +58,8 @@ final class LocalPlaybackSession {
         this.source = source;
         this.targets = Collections.unmodifiableList(new ArrayList<>(targets));
         this.listener = listener;
+        this.workersDone = new CountDownLatch(targets.size());
+        this.framesWritten = new AtomicLongArray(targets.size());
     }
 
     synchronized void start() {
@@ -74,7 +81,21 @@ final class LocalPlaybackSession {
         } finally {
             decodingFinished = true;
             if (problem != null) failure.compareAndSet(null, problem);
-            closeTracks(problem != null);
+            if (fanOut != null && !stopped.get()) {
+                try {
+                    if (!workersDone.await(10, TimeUnit.SECONDS)) {
+                        failure.compareAndSet(null, new IOException("Audio output workers did not drain in time"));
+                        stop();
+                    } else {
+                        awaitPlaybackDrain();
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    failure.compareAndSet(null, e);
+                    stop();
+                }
+            }
+            closeTracks(problem != null || stopped.get());
             listener.onFinished(failure.get());
         }
     }
@@ -186,7 +207,10 @@ final class LocalPlaybackSession {
                             throw new IOException("An audio output failed or wrote an incomplete PCM frame");
                         }
                         if (written == 0) Thread.sleep(2);
-                        else offset += written;
+                        else {
+                            offset += written;
+                            framesWritten.addAndGet(index, written / frameBytes);
+                        }
                     }
                 }
             } catch (Throwable e) {
@@ -194,9 +218,30 @@ final class LocalPlaybackSession {
                     failure.compareAndSet(null, e);
                     stop();
                 }
+            } finally {
+                workersDone.countDown();
             }
         }, "EarLink-output-" + (index + 1));
         worker.start();
+    }
+
+    private void awaitPlaybackDrain() {
+        long deadline = SystemClock.elapsedRealtime() + 5_000;
+        while (!stopped.get() && SystemClock.elapsedRealtime() < deadline) {
+            boolean drained = true;
+            for (int i = 0; i < tracks.size(); i++) {
+                long played = Integer.toUnsignedLong(tracks.get(i).getPlaybackHeadPosition());
+                if (played < framesWritten.get(i)) { drained = false; break; }
+            }
+            if (drained) return;
+            try { Thread.sleep(20); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                failure.compareAndSet(null, e);
+                return;
+            }
+        }
+        if (!stopped.get()) failure.compareAndSet(null,
+                new IOException("Playback stopped before all output buffers drained"));
     }
 
     void stop() {
@@ -212,7 +257,7 @@ final class LocalPlaybackSession {
         for (AudioTrack track : tracks) {
             try {
                 if (flush) track.pause();
-                track.flush();
+                if (flush) track.flush();
                 track.stop();
             } catch (RuntimeException ignored) {
                 // A track may already have stopped after a route or codec failure.
