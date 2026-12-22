@@ -7,36 +7,36 @@ package com.earlink.lab;
  * playback worker. The class never grows its backing array after construction.
  */
 final class PcmBuffer {
-    // Keep worst-case PCM buffering predictable even when callers misconfigure it.
     static final int MAX_CAPACITY_BYTES = 512 * 1024;
     private final byte[] data;
+    private final int frameBytes;
     private int readPosition;
     private int writePosition;
     private int size;
 
     PcmBuffer(int capacityBytes) {
-        if (capacityBytes <= 0 || (capacityBytes & 1) != 0 || capacityBytes > MAX_CAPACITY_BYTES) {
-            throw new IllegalArgumentException("PCM capacity must be even and between 2 bytes and 512 KiB");
+        this(capacityBytes, 2);
+    }
+
+    PcmBuffer(int capacityBytes, int frameBytes) {
+        if (frameBytes <= 0 || frameBytes > 4
+                || capacityBytes <= 0 || capacityBytes % frameBytes != 0
+                || capacityBytes > MAX_CAPACITY_BYTES) {
+            throw new IllegalArgumentException(
+                    "PCM capacity must contain whole mono/stereo 16-bit frames and stay within 512 KiB");
         }
         data = new byte[capacityBytes];
+        this.frameBytes = frameBytes;
     }
 
-    synchronized int capacity() {
-        return data.length;
-    }
-
-    synchronized int size() {
-        return size;
-    }
-
-    synchronized int remainingCapacity() {
-        return data.length - size;
-    }
+    synchronized int capacity() { return data.length; }
+    synchronized int size() { return size; }
+    synchronized int remainingCapacity() { return data.length - size; }
 
     synchronized int write(byte[] source, int offset, int length) {
         checkRange(source, offset, length);
         int accepted = Math.min(length, data.length - size);
-        accepted &= ~1; // Preserve 16-bit PCM sample alignment.
+        accepted = accepted / frameBytes * frameBytes;
         for (int i = 0; i < accepted; i++) {
             data[writePosition] = source[offset + i];
             writePosition = (writePosition + 1) % data.length;
@@ -48,7 +48,7 @@ final class PcmBuffer {
     synchronized int read(byte[] destination, int offset, int length) {
         checkRange(destination, offset, length);
         int copied = Math.min(length, size);
-        copied &= ~1; // Never split a 16-bit PCM sample.
+        copied = copied / frameBytes * frameBytes;
         for (int i = 0; i < copied; i++) {
             destination[offset + i] = data[readPosition];
             readPosition = (readPosition + 1) % data.length;
