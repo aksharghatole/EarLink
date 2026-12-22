@@ -1,6 +1,8 @@
 package com.earlink.lab;
 
 import android.media.AudioFormat;
+import android.media.MediaExtractor;
+import java.io.IOException;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -288,6 +290,25 @@ public class PlaybackPrimitivesTest {
             throw new AssertionError("Expected unsupported PCM format to fail");
         } catch (IllegalArgumentException expected) {
             // Unsupported decoder output must fail before it reaches AudioTrack.
+        }
+    }
+
+    @Test
+    public void decoderRejectsEncryptedAndOversizedSamplesBeforeReading() throws Exception {
+        LocalAudioDecoder.validateCompressedSample(256 * 1024, 0, 256 * 1024);
+        assertCompressedSampleRejected(256 * 1024 + 1, 0, 512 * 1024);
+        assertCompressedSampleRejected(128 * 1024, 0, 64 * 1024);
+        assertCompressedSampleRejected(1024,
+                MediaExtractor.SAMPLE_FLAG_ENCRYPTED, 256 * 1024);
+        assertCompressedSampleRejected(0, 0, 256 * 1024);
+    }
+
+    private static void assertCompressedSampleRejected(long size, int flags, int capacity) {
+        try {
+            LocalAudioDecoder.validateCompressedSample(size, flags, capacity);
+            throw new AssertionError("Expected compressed sample to be rejected");
+        } catch (IOException expected) {
+            // Reject before MediaExtractor copies sample bytes into the codec buffer.
         }
     }
 
