@@ -61,6 +61,26 @@ public class LocalAudioDecoderTest {
     }
 
     @Test
+    public void decoderOutputRangeMustStayInsideBufferCapacity() throws Exception {
+        LocalAudioDecoder.validateOutputRange(0, 0, 16);
+        LocalAudioDecoder.validateOutputRange(4, 12, 16);
+        assertOutputRangeRejected(-1, 1, 16);
+        assertOutputRangeRejected(0, -1, 16);
+        assertOutputRangeRejected(15, 2, 16);
+        assertOutputRangeRejected(Integer.MAX_VALUE, 1, Integer.MAX_VALUE);
+        assertOutputRangeRejected(0, 1, -1);
+    }
+
+    private static void assertOutputRangeRejected(int offset, int size, int capacity) {
+        try {
+            LocalAudioDecoder.validateOutputRange(offset, size, capacity);
+            throw new AssertionError("Expected decoder output range rejection");
+        } catch (IOException expected) {
+            // Never trust codec-provided offsets or lengths outside its buffer.
+        }
+    }
+
+    @Test
     public void compressedSamplesMustFitInputBoundAndBeUnencrypted() throws Exception {
         LocalAudioDecoder.validateCompressedSample(256 * 1024, 0, 256 * 1024);
         assertSampleRejected(256 * 1024 + 1, 0, 512 * 1024);
