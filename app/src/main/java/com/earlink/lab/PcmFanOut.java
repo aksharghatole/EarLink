@@ -10,38 +10,40 @@ package com.earlink.lab;
 final class PcmFanOut {
     static final int MAX_OUTPUTS = 4;
     private final PcmBuffer[] outputs;
+    private final int frameBytes;
     private boolean closed;
 
     PcmFanOut(int outputCount, int capacityBytesPerOutput) {
+        this(outputCount, capacityBytesPerOutput, 2);
+    }
+
+    PcmFanOut(int outputCount, int capacityBytesPerOutput, int frameBytes) {
         if (outputCount < 2 || outputCount > MAX_OUTPUTS) {
             throw new IllegalArgumentException("Output count must be between two and four");
         }
+        if (frameBytes != 2 && frameBytes != 4) {
+            throw new IllegalArgumentException("PCM frame size must be mono or stereo 16-bit");
+        }
         outputs = new PcmBuffer[outputCount];
+        this.frameBytes = frameBytes;
         for (int i = 0; i < outputCount; i++) {
-            outputs[i] = new PcmBuffer(capacityBytesPerOutput);
+            outputs[i] = new PcmBuffer(capacityBytesPerOutput, frameBytes);
         }
     }
 
-    synchronized int outputCount() {
-        return outputs.length;
-    }
+    synchronized int outputCount() { return outputs.length; }
+    synchronized int capacityBytesPerOutput() { return outputs[0].capacity(); }
+    synchronized int frameBytes() { return frameBytes; }
 
-    synchronized int capacityBytesPerOutput() {
-        return outputs[0].capacity();
-    }
-
-    /**
-     * Offers one complete PCM chunk to every output, or to none of them.
-     * Returns false when closed or when any output lacks enough space.
-     */
+    /** Offers a whole-frame chunk to every output, or to none of them. */
     synchronized boolean offer(byte[] source, int offset, int length) {
         if (closed) return false;
         if (source == null) throw new NullPointerException("PCM source");
         if (offset < 0 || length < 0 || offset > source.length - length) {
             throw new IndexOutOfBoundsException("Invalid PCM range");
         }
-        if ((length & 1) != 0) {
-            throw new IllegalArgumentException("PCM chunks must preserve 16-bit sample alignment");
+        if (length % frameBytes != 0) {
+            throw new IllegalArgumentException("PCM chunks must preserve complete decoded frames");
         }
         for (PcmBuffer output : outputs) {
             if (output.remainingCapacity() < length) return false;
@@ -74,9 +76,7 @@ final class PcmFanOut {
         clear();
     }
 
-    synchronized boolean isClosed() {
-        return closed;
-    }
+    synchronized boolean isClosed() { return closed; }
 
     private void checkOutput(int index) {
         if (index < 0 || index >= outputs.length) {
