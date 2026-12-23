@@ -231,17 +231,20 @@ public class MainActivity extends Activity {
         List<AudioDeviceInfo> targets=new ArrayList<>();
         for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())targets.add(outputs.get(e.getKey()));
         if(!RouteVerification.canStart(permitted(),targets.size())){status.setText("Select two to four verified outputs.");return;}
-        playbackSession=new LocalPlaybackSession(getContentResolver(),selectedAudioUri,targets,
+        LocalPlaybackSession session=new LocalPlaybackSession(getContentResolver(),selectedAudioUri,targets,
                 failure->handler.post(()->{
+                    // Ignore completion from a session that was explicitly stopped or replaced.
+                    if(playbackSession!=session)return;
                     playbackSession=null;
                     if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
                     updateStartAvailability();
                     status.setText(failure==null?"Local playback finished.":failure instanceof CancellationException?"Local playback stopped.":"Playback stopped: "+failure.getMessage());
                 }));
+        playbackSession=session;
         updateStartAvailability();
         status.setText("Starting local playback. Outputs will be checked again before audio is sent.");
-        try{playbackSession.start();}
-        catch(RuntimeException e){playbackSession=null;status.setText("Could not start playback: "+e.getMessage());updateStartAvailability();}
+        try{session.start();}
+        catch(RuntimeException e){if(playbackSession==session)playbackSession=null;status.setText("Could not start playback: "+e.getMessage());updateStartAvailability();}
     }
     private void toggleLocalPlaybackPause(){
         LocalPlaybackSession active=playbackSession;
