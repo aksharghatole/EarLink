@@ -45,6 +45,7 @@ final class LocalPlaybackSession {
     private volatile LocalAudioDecoder decoder;
     private volatile boolean decodingFinished;
     private volatile boolean started;
+    private volatile boolean paused;
 
     LocalPlaybackSession(ContentResolver resolver, Uri source,
             List<AudioDeviceInfo> targets, Listener listener) {
@@ -264,6 +265,27 @@ final class LocalPlaybackSession {
         if (!stopped.get()) failure.compareAndSet(null,
                 new IOException("Playback stopped before all output buffers drained"));
     }
+
+    synchronized void pause() {
+        if (stopped.get() || paused || !started) return;
+        paused = true;
+        for (AudioTrack track : tracks) {
+            try { track.pause(); } catch (RuntimeException e) {
+                failure.compareAndSet(null, e);
+                stop();
+                return;
+            }
+        }
+    }
+
+    synchronized void resume() throws IOException {
+        if (stopped.get() || !paused) return;
+        verifyRoutes();
+        for (AudioTrack track : tracks) track.play();
+        paused = false;
+    }
+
+    boolean isPaused() { return paused; }
 
     void stop() {
         if (!stopped.compareAndSet(false, true)) return;
