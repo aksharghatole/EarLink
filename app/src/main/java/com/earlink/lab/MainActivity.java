@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     private AudioManager audio;
     private LinearLayout root, deviceList;
     private TextView capabilities, report, status;
-    private Button start, stop, refresh, confirm, deny, playLocal, stopLocal;
+    private Button start, stop, refresh, confirm, deny, playLocal, pauseLocal, stopLocal;
     private LocalPlaybackSession playbackSession;
     private Uri selectedAudioUri;
     private TextView selectedAudio;
@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
         selectedAudio=label("No local audio selected",14);
         button("Choose local audio file",this::pickLocalAudio);
         playLocal=button("Play on verified outputs",this::startLocalPlayback);playLocal.setEnabled(false);
+        pauseLocal=button("Pause local playback",this::toggleLocalPlaybackPause);pauseLocal.setEnabled(false);
         stopLocal=button("Stop local playback",this::stopLocalPlayback);stopLocal.setEnabled(false);
         start=button("Start simultaneous tone test",this::startTest);
         stop=button("Stop / restore normal playback",()->stopTest("Stopped by user"));stop.setEnabled(false);
@@ -132,6 +133,7 @@ public class MainActivity extends Activity {
         int selected=selectedOutputCount();
         start.setEnabled(!running&&playbackSession==null&&RouteVerification.canStart(permitted(),selected));
         if(playLocal!=null)playLocal.setEnabled(playbackSession==null&&selectedAudioUri!=null&&playbackEligibility.canPlay(permitted(),selected));
+        if(pauseLocal!=null){pauseLocal.setEnabled(playbackSession!=null);pauseLocal.setText(playbackSession!=null&&playbackSession.isPaused()?"Resume local playback":"Pause local playback");}
         if(stopLocal!=null)stopLocal.setEnabled(playbackSession!=null);
     }
     private void scan(){
@@ -230,6 +232,7 @@ public class MainActivity extends Activity {
         playbackSession=new LocalPlaybackSession(getContentResolver(),selectedAudioUri,targets,
                 failure->handler.post(()->{
                     playbackSession=null;
+                    if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
                     updateStartAvailability();
                     status.setText(failure==null?"Local playback finished.":"Playback stopped: "+failure.getMessage());
                 }));
@@ -238,11 +241,29 @@ public class MainActivity extends Activity {
         try{playbackSession.start();}
         catch(RuntimeException e){playbackSession=null;status.setText("Could not start playback: "+e.getMessage());updateStartAvailability();}
     }
+    private void toggleLocalPlaybackPause(){
+        LocalPlaybackSession active=playbackSession;
+        if(active==null)return;
+        try{
+            if(active.isPaused()){
+                active.resume();
+                status.setText("Playback resumed after output routes were reverified.");
+            }else{
+                active.pause();
+                status.setText("Playback paused on all selected outputs.");
+            }
+        }catch(IOException e){
+            active.stop();
+            status.setText("Could not safely resume playback: "+e.getMessage());
+        }
+        updateStartAvailability();
+    }
     private void stopLocalPlayback(){
         LocalPlaybackSession active=playbackSession;
         if(active==null)return;
         playbackSession=null;
         active.stop();
+        if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
         updateStartAvailability();
         if(status!=null)status.setText("Local playback stopped; output tracks released.");
     }
