@@ -282,6 +282,7 @@ final class LocalPlaybackSession {
     synchronized void pause() {
         if (stopped.get() || paused || !started) return;
         paused = true;
+        // Stop both new worker writes and audio already buffered by each AudioTrack.
         for (AudioTrack track : tracks) {
             try { track.pause(); } catch (RuntimeException e) {
                 failure.compareAndSet(null, e);
