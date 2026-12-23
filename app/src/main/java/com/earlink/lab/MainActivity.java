@@ -17,6 +17,7 @@ import android.provider.Settings;
 import android.widget.*;
 import java.util.*;
 import java.io.IOException;
+import java.util.concurrent.CancellationException;
 
 public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -235,7 +236,7 @@ public class MainActivity extends Activity {
                     playbackSession=null;
                     if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
                     updateStartAvailability();
-                    status.setText(failure==null?"Local playback finished.":"Playback stopped: "+failure.getMessage());
+                    status.setText(failure==null?"Local playback finished.":failure instanceof CancellationException?"Local playback stopped.":"Playback stopped: "+failure.getMessage());
                 }));
         updateStartAvailability();
         status.setText("Starting local playback. Outputs will be checked again before audio is sent.");
