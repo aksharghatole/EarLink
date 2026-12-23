@@ -52,9 +52,13 @@ final class LocalPlaybackSession {
         if (resolver == null || source == null || targets == null || listener == null) {
             throw new IllegalArgumentException("A local source, outputs and listener are required");
         }
-        if (targets.size() < 2 || targets.size() > PcmFanOut.MAX_OUTPUTS) {
-            throw new IllegalArgumentException("Select between two and four audio outputs");
+        int[] routeIds = new int[targets.size()];
+        for (int i = 0; i < targets.size(); i++) {
+            AudioDeviceInfo target = targets.get(i);
+            if (target == null) throw new IllegalArgumentException("Audio outputs cannot be null");
+            routeIds[i] = target.getId();
         }
+        PlaybackTargetPolicy.requireDistinctRouteIds(routeIds);
         this.resolver = resolver;
         this.source = source;
         this.targets = Collections.unmodifiableList(new ArrayList<>(targets));
