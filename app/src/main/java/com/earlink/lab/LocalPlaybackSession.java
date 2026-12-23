@@ -88,11 +88,11 @@ final class LocalPlaybackSession {
             }
             if (fanOut != null && !stopped.get()) {
                 try {
-                    if (!workersDone.await(10, TimeUnit.SECONDS)) {
+                    if (awaitOutputWorkers()) {
+                        awaitPlaybackDrain();
+                    } else if (!stopped.get()) {
                         failure.compareAndSet(null, new IOException("Audio output workers did not drain in time"));
                         stop();
-                    } else {
-                        awaitPlaybackDrain();
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -247,6 +247,21 @@ final class LocalPlaybackSession {
             }
         }, "EarLink-output-" + (index + 1));
         worker.start();
+    }
+
+
+    private boolean awaitOutputWorkers() throws InterruptedException {
+        long deadline = SystemClock.elapsedRealtime() + 10_000;
+        while (!stopped.get()) {
+            if (workersDone.await(50, TimeUnit.MILLISECONDS)) return true;
+            if (paused) {
+                // A deliberate user pause must not turn a normal drain into a timeout.
+                deadline = SystemClock.elapsedRealtime() + 10_000;
+            } else if (SystemClock.elapsedRealtime() >= deadline) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private void awaitPlaybackDrain() {
