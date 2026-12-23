@@ -103,7 +103,13 @@ final class LocalPlaybackSession {
     private boolean offerDecodedPcm(byte[] bytes, int length, PcmFormat format)
             throws InterruptedException {
         if (stopped.get()) return false;
-        if (fanOut == null) initializeTracks(format);
+        if (fanOut == null) {
+            try {
+                initializeTracks(format);
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not initialize verified audio outputs", e);
+            }
+        }
         PcmFanOut queues = fanOut;
         while (!stopped.get()) {
             if (queues.offer(bytes, 0, length)) return true;
