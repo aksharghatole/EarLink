@@ -212,6 +212,8 @@ final class LocalPlaybackSession {
             byte[] chunk = new byte[WORKER_READ_BYTES];
             try {
                 while (!stopped.get()) {
+                    while (paused && !stopped.get()) Thread.sleep(10);
+                    if (stopped.get()) break;
                     AudioDeviceInfo routed = track.getRoutedDevice();
                     if (routed == null || routed.getId() != targets.get(index).getId()) {
                         throw new IOException("An output route changed during playback");
@@ -249,7 +251,18 @@ final class LocalPlaybackSession {
 
     private void awaitPlaybackDrain() {
         long deadline = SystemClock.elapsedRealtime() + 5_000;
-        while (!stopped.get() && SystemClock.elapsedRealtime() < deadline) {
+        while (!stopped.get()) {
+            if (paused) {
+                // A user pause is not a failed drain; suspend the timeout until resumed.
+                deadline = SystemClock.elapsedRealtime() + 5_000;
+                try { Thread.sleep(20); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    failure.compareAndSet(null, e);
+                    return;
+                }
+                continue;
+            }
+            if (SystemClock.elapsedRealtime() >= deadline) break;
             boolean drained = true;
             for (int i = 0; i < tracks.size(); i++) {
                 long played = Integer.toUnsignedLong(tracks.get(i).getPlaybackHeadPosition());
