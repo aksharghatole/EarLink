@@ -16,6 +16,7 @@ import android.os.*;
 import android.provider.Settings;
 import android.widget.*;
 import java.util.*;
+import java.io.IOException;
 
 public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
