@@ -231,15 +231,17 @@ public class MainActivity extends Activity {
         List<AudioDeviceInfo> targets=new ArrayList<>();
         for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())targets.add(outputs.get(e.getKey()));
         if(!RouteVerification.canStart(permitted(),targets.size())){status.setText("Select two to four verified outputs.");return;}
+        LocalPlaybackSession[] sessionRef=new LocalPlaybackSession[1];
         LocalPlaybackSession session=new LocalPlaybackSession(getContentResolver(),selectedAudioUri,targets,
                 failure->handler.post(()->{
                     // Ignore completion from a session that was explicitly stopped or replaced.
-                    if(playbackSession!=session)return;
+                    if(playbackSession!=sessionRef[0])return;
                     playbackSession=null;
                     if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
                     updateStartAvailability();
                     status.setText(failure==null?"Local playback finished.":failure instanceof CancellationException?"Local playback stopped.":"Playback stopped: "+failure.getMessage());
                 }));
+        sessionRef[0]=session;
         playbackSession=session;
         updateStartAvailability();
         status.setText("Starting local playback. Outputs will be checked again before audio is sent.");
