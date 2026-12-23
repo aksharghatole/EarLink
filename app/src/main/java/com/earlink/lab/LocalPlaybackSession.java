@@ -80,7 +80,11 @@ final class LocalPlaybackSession {
             if (!stopped.get()) problem = e;
         } finally {
             decodingFinished = true;
-            if (problem != null) failure.compareAndSet(null, problem);
+            if (problem != null) {
+                failure.compareAndSet(null, problem);
+                // A failed decode must not let already-queued partial audio continue playing.
+                stop();
+            }
             if (fanOut != null && !stopped.get()) {
                 try {
                     if (!workersDone.await(10, TimeUnit.SECONDS)) {
