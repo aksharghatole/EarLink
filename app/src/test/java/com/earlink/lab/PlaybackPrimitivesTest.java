@@ -340,4 +340,23 @@ public class PlaybackPrimitivesTest {
             // Queue capacity must be a whole number of PCM frames.
         }
     }
+    @Test
+    public void playbackTargetsRequireDistinctRoutes() {
+        PlaybackTargetPolicy.requireDistinctRouteIds(11, 12);
+        PlaybackTargetPolicy.requireDistinctRouteIds(11, 12, 13, 14);
+        assertRouteIdsRejected(11);
+        assertRouteIdsRejected(11, 11);
+        assertRouteIdsRejected(11, 12, 11);
+        assertRouteIdsRejected(11, 12, 13, 14, 15);
+    }
+
+    private static void assertRouteIdsRejected(int... routeIds) {
+        try {
+            PlaybackTargetPolicy.requireDistinctRouteIds(routeIds);
+            throw new AssertionError("Expected invalid playback routes to be rejected");
+        } catch (IllegalArgumentException expected) {
+            // Duplicate or out-of-range route selections must fail closed.
+        }
+    }
+
 }
