@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
             selectedAudioUri=null;
             selectedAudio.setText("Unsupported or unknown audio format. Choose a file reported as audio/*.");
             status.setText("No supported local audio selected.");
+            updateStartAvailability();
             return;
         }
         try{
@@ -102,7 +103,10 @@ public class MainActivity extends Activity {
         }
         selectedAudioUri=uri;
         selectedAudio.setText("Selected local audio: "+displayName(uri)+" ("+mime+")");
-        status.setText("File selected. Playback remains disabled until the bounded decoder and track pipeline is integrated.");
+        updateStartAvailability();
+        status.setText(canStartLocalPlayback()
+                ? "File ready. Start playback on the verified outputs."
+                : "File selected. Complete a successful tone test and confirm that every selected headset is audible before playback.");
     }
     private String displayName(Uri uri){
         try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
