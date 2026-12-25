@@ -359,8 +359,6 @@ public class PlaybackPrimitivesTest {
         }
     }
 
-}
-
 
     @Test
     public void playbackHeadCounterExtendsSignedBoundaryAndUnsignedWrap() {
@@ -379,5 +377,8 @@ public class PlaybackPrimitivesTest {
         assertEquals(0xffff_fff0L, counter.update(0xffff_fff0));
         assertEquals(0x1_0000_0010L, counter.update(0x10));
         assertEquals(0x1_0000_0010L, counter.update(0x10));
-        assertEquals(0x2_0000_0020L, counter.update(0x20));
+        assertEquals(0x1_0000_0020L, counter.update(0x20));
+        assertEquals(0x1_ffff_fff0L, counter.update(0xffff_fff0));
+        assertEquals(0x2_0000_0010L, counter.update(0x10));
     }
+}
