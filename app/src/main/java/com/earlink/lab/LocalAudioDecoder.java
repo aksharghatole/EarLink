@@ -153,7 +153,9 @@ final class LocalAudioDecoder {
             }
             return true;
         }
-        if (length <= 0) throw new IOException("Selected audio document is empty or has an invalid length");
+        if (length <= 0 || startOffset > Long.MAX_VALUE - length) {
+            throw new IOException("Selected audio document has an invalid descriptor range");
+        }
         return false;
     }
 
