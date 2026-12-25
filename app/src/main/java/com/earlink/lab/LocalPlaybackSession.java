@@ -40,6 +40,7 @@ final class LocalPlaybackSession {
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
     private final CountDownLatch workersDone;
     private final AtomicLongArray framesWritten;
+    private final PlaybackHeadCounter[] playbackHeads;
     private final List<AudioTrack> tracks = new ArrayList<>();
     private volatile PcmFanOut fanOut;
     private volatile LocalAudioDecoder decoder;
@@ -65,6 +66,8 @@ final class LocalPlaybackSession {
         this.listener = listener;
         this.workersDone = new CountDownLatch(targets.size());
         this.framesWritten = new AtomicLongArray(targets.size());
+        this.playbackHeads = new PlaybackHeadCounter[targets.size()];
+        for (int i = 0; i < playbackHeads.length; i++) playbackHeads[i] = new PlaybackHeadCounter();
     }
 
     synchronized void start() {
@@ -294,7 +297,7 @@ final class LocalPlaybackSession {
             if (SystemClock.elapsedRealtime() >= deadline) break;
             boolean drained = true;
             for (int i = 0; i < tracks.size(); i++) {
-                long played = Integer.toUnsignedLong(tracks.get(i).getPlaybackHeadPosition());
+                long played = playbackHeads[i].update(tracks.get(i).getPlaybackHeadPosition());
                 if (played < framesWritten.get(i)) { drained = false; break; }
             }
             if (drained) return;
