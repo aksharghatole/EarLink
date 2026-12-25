@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.media.AudioFormat;
 import android.media.MediaExtractor;
+import android.content.res.AssetFileDescriptor;
 import java.io.IOException;
 import org.junit.Test;
 
@@ -58,6 +59,26 @@ public class LocalAudioDecoderTest {
         assertPcmFormatRejected(48_000, 0, AudioFormat.ENCODING_PCM_16BIT);
         assertPcmFormatRejected(48_000, 3, AudioFormat.ENCODING_PCM_16BIT);
         assertPcmFormatRejected(48_000, 2, AudioFormat.ENCODING_PCM_FLOAT);
+    }
+
+    @Test
+    public void unknownLengthDocumentsUseWholeDescriptorOnlyAtZeroOffset() throws Exception {
+        assertTrue(LocalAudioDecoder.useWholeFileDescriptor(
+                0, AssetFileDescriptor.UNKNOWN_LENGTH));
+        assertFalse(LocalAudioDecoder.useWholeFileDescriptor(0, 128));
+        assertDescriptorRangeRejected(1, AssetFileDescriptor.UNKNOWN_LENGTH);
+        assertDescriptorRangeRejected(-1, 128);
+        assertDescriptorRangeRejected(0, 0);
+        assertDescriptorRangeRejected(0, -2);
+    }
+
+    private static void assertDescriptorRangeRejected(long offset, long length) {
+        try {
+            LocalAudioDecoder.useWholeFileDescriptor(offset, length);
+            throw new AssertionError("Expected invalid document descriptor range rejection");
+        } catch (IOException expected) {
+            // Unknown lengths cannot safely be combined with a non-zero subrange.
+        }
     }
 
     @Test
