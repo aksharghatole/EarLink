@@ -360,3 +360,24 @@ public class PlaybackPrimitivesTest {
     }
 
 }
+
+
+    @Test
+    public void playbackHeadCounterExtendsSignedBoundaryAndUnsignedWrap() {
+        PlaybackHeadCounter counter = new PlaybackHeadCounter();
+        assertEquals(0x7fff_fff0L, counter.update(0x7fff_fff0));
+        assertEquals(0x8000_0010L, counter.update(0x8000_0010));
+        assertEquals(0xffff_fff0L, counter.update(0xffff_fff0));
+        assertEquals(0x1_0000_0010L, counter.update(0x0000_0010));
+        assertEquals(0x1_0000_1010L, counter.update(0x0000_1010));
+    }
+
+    @Test
+    public void playbackHeadCounterHandlesMultipleWrapsAndRepeatedSamples() {
+        PlaybackHeadCounter counter = new PlaybackHeadCounter();
+        assertEquals(0, counter.update(0));
+        assertEquals(0xffff_fff0L, counter.update(0xffff_fff0));
+        assertEquals(0x1_0000_0010L, counter.update(0x10));
+        assertEquals(0x1_0000_0010L, counter.update(0x10));
+        assertEquals(0x2_0000_0020L, counter.update(0x20));
+    }
