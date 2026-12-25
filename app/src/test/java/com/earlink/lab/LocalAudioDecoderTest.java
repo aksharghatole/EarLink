@@ -70,6 +70,7 @@ public class LocalAudioDecoderTest {
         assertDescriptorRangeRejected(-1, 128);
         assertDescriptorRangeRejected(0, 0);
         assertDescriptorRangeRejected(0, -2);
+        assertDescriptorRangeRejected(Long.MAX_VALUE - 4, 8);
     }
 
     private static void assertDescriptorRangeRejected(long offset, long length) {
