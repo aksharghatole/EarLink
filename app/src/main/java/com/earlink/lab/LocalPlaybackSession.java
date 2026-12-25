@@ -170,13 +170,16 @@ final class LocalPlaybackSession {
                 tracks.add(track);
             }
             byte[] routePrime = new byte[format.frameBytes * (format.sampleRate / 50)];
+            // Prime every track before starting any of them. Starting each track
+            // immediately after its own prime lets earlier outputs begin while
+            // later AudioTrack instances are still being prepared.
             for (int i = 0; i < tracks.size(); i++) {
                 AudioTrack track = tracks.get(i);
                 int primed = track.write(routePrime, 0, routePrime.length, AudioTrack.WRITE_BLOCKING);
                 if (primed != routePrime.length) throw new IOException("Could not prime an output route");
                 framesWritten.addAndGet(i, primed / format.frameBytes);
-                track.play();
             }
+            for (AudioTrack track : tracks) track.play();
             verifyRoutes();
             fanOut = queues;
             for (int i = 0; i < tracks.size(); i++) startOutputWorker(i, tracks.get(i), queues, format.frameBytes);
