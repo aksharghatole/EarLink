@@ -43,10 +43,19 @@ final class LocalAudioDecoder {
         AssetFileDescriptor descriptor = null;
         boolean codecStarted = false;
         try {
+            if (cancelled.get()) return false;
             descriptor = resolver.openAssetFileDescriptor(source, "r");
             if (descriptor == null) throw new IOException("Selected audio document is unavailable");
-            extractor.setDataSource(descriptor.getFileDescriptor(),
-                    descriptor.getStartOffset(), descriptor.getLength());
+            if (cancelled.get()) return false;
+            long startOffset = descriptor.getStartOffset();
+            long length = descriptor.getLength();
+            if (useWholeFileDescriptor(startOffset, length)) {
+                // Some document providers report UNKNOWN_LENGTH. The ranged overload
+                // rejects that sentinel; use the descriptor overload when it starts at 0.
+                extractor.setDataSource(descriptor.getFileDescriptor());
+            } else {
+                extractor.setDataSource(descriptor.getFileDescriptor(), startOffset, length);
+            }
 
             int audioTrack = -1;
             MediaFormat inputFormat = null;
@@ -134,6 +143,18 @@ final class LocalAudioDecoder {
                 try { descriptor.close(); } catch (IOException ignored) { }
             }
         }
+    }
+
+    static boolean useWholeFileDescriptor(long startOffset, long length) throws IOException {
+        if (startOffset < 0) throw new IOException("Audio document has an invalid start offset");
+        if (length == AssetFileDescriptor.UNKNOWN_LENGTH) {
+            if (startOffset != 0) {
+                throw new IOException("Audio document length is unknown and its data starts at a non-zero offset");
+            }
+            return true;
+        }
+        if (length <= 0) throw new IOException("Selected audio document is empty or has an invalid length");
+        return false;
     }
 
     static void validateOutputRange(int offset, int size, int capacity) throws IOException {
