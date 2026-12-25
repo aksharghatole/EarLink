@@ -16,6 +16,8 @@ import android.os.*;
 import android.provider.Settings;
 import android.widget.*;
 import java.util.*;
+import java.io.IOException;
+import java.util.concurrent.CancellationException;
 
 public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -26,8 +28,10 @@ public class MainActivity extends Activity {
     private AudioManager audio;
     private LinearLayout root, deviceList;
     private TextView capabilities, report, status;
-    private Button start, stop, refresh, confirm, deny;
+    private Button start, stop, refresh, confirm, deny, playLocal, pauseLocal, stopLocal;
+    private LocalPlaybackSession playbackSession;
     private Uri selectedAudioUri;
+    private boolean pickingLocalAudio;
     private TextView selectedAudio;
     private boolean running, eligible;
     private RouteVerification routeVerification;
@@ -62,6 +66,9 @@ public class MainActivity extends Activity {
         deviceList=new LinearLayout(this);deviceList.setOrientation(LinearLayout.VERTICAL);root.addView(deviceList);
         selectedAudio=label("No local audio selected",14);
         button("Choose local audio file",this::pickLocalAudio);
+        playLocal=button("Play on verified outputs",this::startLocalPlayback);playLocal.setEnabled(false);
+        pauseLocal=button("Pause local playback",this::toggleLocalPlaybackPause);pauseLocal.setEnabled(false);
+        stopLocal=button("Stop local playback",this::stopLocalPlayback);stopLocal.setEnabled(false);
         start=button("Start simultaneous tone test",this::startTest);
         stop=button("Stop / restore normal playback",()->stopTest("Stopped by user"));stop.setEnabled(false);
         status=label("Ready",16);
@@ -73,21 +80,32 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=31&&!permitted())requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},7);
     }
     private void pickLocalAudio(){
+        stopLocalPlayback();
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("audio/*");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent,PICK_AUDIO_REQUEST);
+        pickingLocalAudio=true;
+        try{
+            startActivityForResult(intent,PICK_AUDIO_REQUEST);
+        }catch(RuntimeException e){
+            pickingLocalAudio=false;
+            status.setText("Could not open the audio picker: "+e.getMessage());
+        }
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode!=PICK_AUDIO_REQUEST||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        if(requestCode!=PICK_AUDIO_REQUEST)return;
+        pickingLocalAudio=false;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        stopLocalPlayback();
         Uri uri=data.getData();
         String mime=getContentResolver().getType(uri);
         if(!LocalAudioFilePolicy.isSupportedAudioMimeType(mime)){
             selectedAudioUri=null;
             selectedAudio.setText("Unsupported or unknown audio format. Choose a file reported as audio/*.");
             status.setText("No supported local audio selected.");
+            updateStartAvailability();
             return;
         }
         try{
@@ -97,7 +115,10 @@ public class MainActivity extends Activity {
         }
         selectedAudioUri=uri;
         selectedAudio.setText("Selected local audio: "+displayName(uri)+" ("+mime+")");
-        status.setText("File selected. Playback remains disabled until the bounded decoder and track pipeline is integrated.");
+        updateStartAvailability();
+        status.setText(canStartLocalPlayback()
+                ? "File ready. Start playback on the verified outputs."
+                : "File selected. Complete a successful tone test and confirm that every selected headset is audible before playback.");
     }
     private String displayName(Uri uri){
         try(Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
@@ -118,13 +139,17 @@ public class MainActivity extends Activity {
     private String feature(int n){return n==BluetoothStatusCodes.FEATURE_SUPPORTED?"supported":n==BluetoothStatusCodes.FEATURE_NOT_SUPPORTED?"not supported":"unknown (code "+n+")";}
     private int selectedOutputCount(){int selected=0;for(CheckBox box:boxes.values())if(box.isChecked())selected++;return selected;}
     private boolean canStartLocalPlayback(){return playbackEligibility.canPlay(permitted(),selectedOutputCount());}
-    private void handleAudioDeviceChange(){if(routeVerification!=null||canStartLocalPlayback())stopTest("Audio outputs changed; repeat the tone test and listening confirmation");}
+    private void handleAudioDeviceChange(){if(playbackSession!=null)stopLocalPlayback();if(routeVerification!=null||canStartLocalPlayback())stopTest("Audio outputs changed; repeat the tone test and listening confirmation");}
     private void updateStartAvailability(){
         int selected=selectedOutputCount();
-        start.setEnabled(!running&&RouteVerification.canStart(permitted(),selected));
+        start.setEnabled(!running&&playbackSession==null&&RouteVerification.canStart(permitted(),selected));
+        if(playLocal!=null)playLocal.setEnabled(playbackSession==null&&selectedAudioUri!=null&&playbackEligibility.canPlay(permitted(),selected));
+        if(pauseLocal!=null){pauseLocal.setEnabled(playbackSession!=null);pauseLocal.setText(playbackSession!=null&&playbackSession.isPaused()?"Resume local playback":"Pause local playback");}
+        if(stopLocal!=null)stopLocal.setEnabled(playbackSession!=null);
     }
     private void scan(){
         if(running)return;
+        if(playbackSession!=null)stopLocalPlayback();
         if(routeVerification!=null||canStartLocalPlayback())stopTest("Route list refreshed; repeat the tone test and listening confirmation");
         Set<Integer> selected=new HashSet<>();for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())selected.add(e.getKey());
         outputs.clear();boxes.clear();deviceList.removeAllViews();
@@ -205,10 +230,65 @@ public class MainActivity extends Activity {
         for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked()&&!connected.contains(e.getKey()))return false;
         return true;
     }
-    private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;if(!selectedOutputsStillConnected()){stopTest("Selected output disconnected; refresh and repeat the test");scan();return;}diagnostics.recordListening(yes);playbackEligibility.confirmListening(yes);log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));boolean ready=canStartLocalPlayback();stopTest("Listening result recorded",false);if(ready)status.setText("Session verified. Local file playback is not yet available in this build.");}
+    private void startLocalPlayback(){
+        if(playbackSession!=null)return;
+        if(selectedAudioUri==null||!canStartLocalPlayback()){
+            status.setText("Choose a local audio file and complete a successful two-output listening confirmation first.");
+            updateStartAvailability();
+            return;
+        }
+        List<AudioDeviceInfo> targets=new ArrayList<>();
+        for(Map.Entry<Integer,CheckBox> e:boxes.entrySet())if(e.getValue().isChecked())targets.add(outputs.get(e.getKey()));
+        if(!RouteVerification.canStart(permitted(),targets.size())){status.setText("Select two to four verified outputs.");return;}
+        LocalPlaybackSession[] sessionRef=new LocalPlaybackSession[1];
+        LocalPlaybackSession session=new LocalPlaybackSession(getContentResolver(),selectedAudioUri,targets,
+                failure->handler.post(()->{
+                    // Ignore completion from a session that was explicitly stopped or replaced.
+                    if(playbackSession!=sessionRef[0])return;
+                    playbackSession=null;
+                    if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
+                    updateStartAvailability();
+                    status.setText(failure==null?"Local playback finished.":failure instanceof CancellationException?"Local playback stopped.":"Playback stopped: "+failure.getMessage());
+                }));
+        sessionRef[0]=session;
+        playbackSession=session;
+        updateStartAvailability();
+        status.setText("Starting local playback. Outputs will be checked again before audio is sent.");
+        try{session.start();}
+        catch(RuntimeException e){if(playbackSession==session)playbackSession=null;status.setText("Could not start playback: "+e.getMessage());updateStartAvailability();}
+    }
+    private void toggleLocalPlaybackPause(){
+        LocalPlaybackSession active=playbackSession;
+        if(active==null)return;
+        try{
+            if(active.isPaused()){
+                active.resume();
+                status.setText("Playback resumed after output routes were reverified.");
+            }else{
+                active.pause();
+                status.setText("Playback paused on all selected outputs.");
+            }
+        }catch(IOException e){
+            active.stop();
+            status.setText("Could not safely resume playback: "+e.getMessage());
+        }
+        updateStartAvailability();
+    }
+    private void stopLocalPlayback(){
+        LocalPlaybackSession active=playbackSession;
+        if(active==null)return;
+        playbackSession=null;
+        active.stop();
+        if(pauseLocal!=null){pauseLocal.setEnabled(false);pauseLocal.setText("Pause local playback");}
+        updateStartAvailability();
+        if(status!=null)status.setText("Local playback stopped; output tracks released.");
+    }
+    private void answer(boolean yes){if(!permitted()){stopTest("Bluetooth permission lost; confirmation cleared");return;}if(yes&&!eligible||!yes&&!deny.isEnabled())return;if(!selectedOutputsStillConnected()){stopTest("Selected output disconnected; refresh and repeat the test");scan();return;}diagnostics.recordListening(yes);playbackEligibility.confirmListening(yes);log("Manual listening result: "+(yes?"all selected audible after route verification (user reported)":"not all selected audible"));boolean ready=canStartLocalPlayback();stopTest("Listening result recorded",false);if(ready)status.setText(selectedAudioUri==null
+                ? "Session verified. Choose a local audio file to enable playback."
+                : "Session verified. Start playback on the selected outputs.");}
     private void completeTest(){handler.removeCallbacks(poll);running=false;playbackEligibility.completeTrial(eligible);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
     private void stopTest(String reason){stopTest(reason,true);}
     private void stopTest(String reason,boolean invalidatePlaybackEligibility){handler.removeCallbacks(poll);running=false;eligible=false;if(invalidatePlaybackEligibility)playbackEligibility.invalidate();confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(routeVerification!=null){routeVerification.invalidate();routeVerification=null;diagnostics.close(reason,Math.max(0,SystemClock.elapsedRealtime()-begun));log("Trial closed: "+reason);}if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
-    @Override protected void onPause(){if(running||routeVerification!=null||canStartLocalPlayback())stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
-    @Override protected void onDestroy(){stopTest("Closed");audio.unregisterAudioDeviceCallback(deviceCallback);super.onDestroy();}
+    @Override protected void onPause(){stopLocalPlayback();if(!pickingLocalAudio&&(running||routeVerification!=null||canStartLocalPlayback()))stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
+    @Override protected void onDestroy(){stopLocalPlayback();stopTest("Closed");audio.unregisterAudioDeviceCallback(deviceCallback);super.onDestroy();}
 }
