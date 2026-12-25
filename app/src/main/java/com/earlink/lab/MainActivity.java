@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private Button start, stop, refresh, confirm, deny, playLocal, pauseLocal, stopLocal;
     private LocalPlaybackSession playbackSession;
     private Uri selectedAudioUri;
+    private boolean pickingLocalAudio;
     private TextView selectedAudio;
     private boolean running, eligible;
     private RouteVerification routeVerification;
@@ -84,11 +85,19 @@ public class MainActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("audio/*");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent,PICK_AUDIO_REQUEST);
+        pickingLocalAudio=true;
+        try{
+            startActivityForResult(intent,PICK_AUDIO_REQUEST);
+        }catch(RuntimeException e){
+            pickingLocalAudio=false;
+            status.setText("Could not open the audio picker: "+e.getMessage());
+        }
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode!=PICK_AUDIO_REQUEST||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        if(requestCode!=PICK_AUDIO_REQUEST)return;
+        pickingLocalAudio=false;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
         stopLocalPlayback();
         Uri uri=data.getData();
         String mime=getContentResolver().getType(uri);
@@ -280,6 +289,6 @@ public class MainActivity extends Activity {
     private void completeTest(){handler.removeCallbacks(poll);running=false;playbackEligibility.completeTrial(eligible);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(eligible?"Tone test passed route checks. Confirm only if all selected earphones were audible.":"Tone test complete, but route checks failed. You may record an unsuccessful listening result.");}
     private void stopTest(String reason){stopTest(reason,true);}
     private void stopTest(String reason,boolean invalidatePlaybackEligibility){handler.removeCallbacks(poll);running=false;eligible=false;if(invalidatePlaybackEligibility)playbackEligibility.invalidate();confirm.setEnabled(false);deny.setEnabled(false);for(Trial tr:trials){try{tr.track.stop();}catch(RuntimeException ignored){}try{tr.track.release();}catch(RuntimeException ignored){}}trials.clear();if(routeVerification!=null){routeVerification.invalidate();routeVerification=null;diagnostics.close(reason,Math.max(0,SystemClock.elapsedRealtime()-begun));log("Trial closed: "+reason);}if(stop!=null){stop.setEnabled(false);refresh.setEnabled(true);updateStartAvailability();for(CheckBox b:boxes.values())b.setEnabled(true);status.setText(reason);}}
-    @Override protected void onPause(){stopLocalPlayback();if(running||routeVerification!=null||canStartLocalPlayback())stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
+    @Override protected void onPause(){stopLocalPlayback();if(!pickingLocalAudio&&(running||routeVerification!=null||canStartLocalPlayback()))stopTest("Stopped when app left foreground; route confirmation cleared");super.onPause();}
     @Override protected void onDestroy(){stopLocalPlayback();stopTest("Closed");audio.unregisterAudioDeviceCallback(deviceCallback);super.onDestroy();}
 }
