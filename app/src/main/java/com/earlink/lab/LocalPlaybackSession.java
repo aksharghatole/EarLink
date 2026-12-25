@@ -158,16 +158,23 @@ final class LocalPlaybackSession {
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .setBufferSizeInBytes(trackBufferBytes)
                         .build();
-                if (track.getState() != AudioTrack.STATE_INITIALIZED) {
-                    track.release();
-                    throw new IOException("An output track could not be initialized");
+                boolean retained = false;
+                try {
+                    if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+                        throw new IOException("An output track could not be initialized");
+                    }
+                    if (!track.setPreferredDevice(target)) {
+                        throw new IOException("Android rejected one of the selected output routes");
+                    }
+                    track.setVolume(0.15f);
+                    tracks.add(track);
+                    retained = true;
+                } finally {
+                    // Do not leak a just-created track if route selection or setup throws.
+                    if (!retained) {
+                        try { track.release(); } catch (RuntimeException ignored) { }
+                    }
                 }
-                if (!track.setPreferredDevice(target)) {
-                    track.release();
-                    throw new IOException("Android rejected one of the selected output routes");
-                }
-                track.setVolume(0.15f);
-                tracks.add(track);
             }
             byte[] routePrime = new byte[format.frameBytes * (format.sampleRate / 50)];
             // Prime every track before starting any of them. Starting each track
